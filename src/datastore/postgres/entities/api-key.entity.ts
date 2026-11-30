@@ -11,7 +11,7 @@ import { User } from '~/datastore/postgres/entities/user.entity';
 export class ApiKey extends BaseEntity {
   @Index()
   @Column({ type: 'text' })
-  secret: string;
+  secretHash: string;
 
   @ManyToOne(() => User)
   @Column({ type: 'text' })
