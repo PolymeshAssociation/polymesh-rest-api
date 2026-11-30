@@ -239,6 +239,10 @@ Currently there are two datastore available:
 
 `package.json` contains scripts to help manage the development postgres service defined in `docker-compose.yml`. These are all prefixed with `postgres:dev`, e.g. `yarn postgres:dev:start`, which will use the configuration defined in `postgres.dev.config`.
 
+API key secrets are only stored as SHA-256 hashes, so a secret can be read just once, from the response that creates it.
+
+**Upgrading:** an existing database must be migrated (`yarn postgres:migration:run`) before starting a version which hashes API keys. Existing keys keep working. Reverting that migration deletes every API key, as the secrets can't be recovered, so they must be issued again.
+
 To implement a new repo for a service, first define an abstract class describing the desired interface. Also write a test suite to specify the expected behavior from an implementation. Then in the concrete implementations define a new Repo that satisfies the test suite.
 
 To implement a new datastore create a new module in `~/datastores` and create a set of `Repos` that will implement the abstract classes. You will then need to set up the `DatastoreModule` to export the module when it is configured. For testing, each implemented Repo should be able to pass the `test` method defined on the abstract class it is implementing.

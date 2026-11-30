@@ -5,7 +5,7 @@ import { Repository } from 'typeorm';
 import { ApiKeyModel } from '~/auth/models/api-key.model';
 import { ApiKeyRepo } from '~/auth/repos/api-key.repo';
 import { AppNotFoundError } from '~/common/errors';
-import { generateBase64Secret } from '~/common/utils';
+import { generateBase64Secret, hashSecret } from '~/common/utils';
 import { ApiKey } from '~/datastore/postgres/entities/api-key.entity';
 import { UserModel } from '~/users/model/user.model';
 
@@ -15,14 +15,14 @@ export class PostgresApiKeyRepo implements ApiKeyRepo {
 
   public async createApiKey(user: UserModel): Promise<ApiKeyModel> {
     const secret = await generateBase64Secret(32);
-    const key = this.apiKeyRepo.create({ secret, user });
+    const key = this.apiKeyRepo.create({ secretHash: hashSecret(secret), user });
     await this.apiKeyRepo.save(key);
 
-    return this.toApiKey(key);
+    return new ApiKeyModel({ secret, userId: key.user.id });
   }
 
   public async getUserByApiKey(secret: string): Promise<UserModel> {
-    const key = await this.apiKeyRepo.findOneBy({ secret });
+    const key = await this.apiKeyRepo.findOneBy({ secretHash: hashSecret(secret) });
     if (!key) {
       throw new AppNotFoundError('*REDACTED*', ApiKeyRepo.type);
     }
@@ -30,18 +30,6 @@ export class PostgresApiKeyRepo implements ApiKeyRepo {
   }
 
   public async deleteApiKey(apiKey: string): Promise<void> {
-    await this.apiKeyRepo.delete({ secret: apiKey });
-  }
-
-  private toApiKey(apiKey: ApiKey): ApiKeyModel {
-    const {
-      secret,
-      user: { id: userId },
-    } = apiKey;
-
-    return new ApiKeyModel({
-      secret,
-      userId,
-    });
+    await this.apiKeyRepo.delete({ secretHash: hashSecret(apiKey) });
   }
 }
