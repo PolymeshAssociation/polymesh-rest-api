@@ -7,6 +7,7 @@ import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshEr
 import { ErrorCode, TxTags } from '@polymeshassociation/polymesh-sdk/types';
 
 import { AppInternalError, AppValidationError } from '~/common/errors';
+import { mockPolymeshLoggerProvider } from '~/logger/mock-polymesh-logger';
 import { MockMiddlewareMetadata } from '~/network/mocks/middleware-metadata.mock';
 import { MockNetworkProperties } from '~/network/mocks/network-properties.mock';
 import { NetworkService } from '~/network/network.service';
@@ -34,7 +35,7 @@ describe('NetworkService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       imports: [PolymeshModule],
-      providers: [NetworkService],
+      providers: [NetworkService, mockPolymeshLoggerProvider],
     })
       .overrideProvider(POLYMESH_API)
       .useValue(mockPolymeshApi)
@@ -177,8 +178,17 @@ describe('NetworkService', () => {
         );
 
         await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(
-          AppValidationError
+          new AppValidationError('The transaction payload could not be decoded as Extrinsic')
         );
+        expect(mockPolymeshLoggerProvider.useValue.warn).toHaveBeenCalled();
+      });
+
+      it('should not treat an UnexpectedError without a type as a decode failure', async () => {
+        mockPolymeshApi.network.submitTransaction.mockRejectedValue(
+          new PolymeshError({ code: ErrorCode.UnexpectedError, message: 'something broke' })
+        );
+
+        await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(AppInternalError);
       });
 
       it('should throw a validation error for a raw polkadot decode error', async () => {
@@ -187,7 +197,7 @@ describe('NetworkService', () => {
         );
 
         await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(
-          AppValidationError
+          new AppValidationError('The transaction payload could not be decoded as Address')
         );
       });
 

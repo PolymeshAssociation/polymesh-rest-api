@@ -2,37 +2,25 @@ import { Injectable } from '@nestjs/common';
 import { hexStripPrefix } from '@polkadot/util';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { ProtocolFees } from '@polymeshassociation/polymesh-sdk/api/client/types';
-import {
-  Account,
-  ErrorCode,
-  ExtrinsicDataWithFees,
-  TxTag,
-} from '@polymeshassociation/polymesh-sdk/types';
-import { isPolymeshError } from '@polymeshassociation/polymesh-sdk/utils';
+import { Account, ExtrinsicDataWithFees, TxTag } from '@polymeshassociation/polymesh-sdk/types';
 
 import { AppValidationError } from '~/common/errors';
+import { PolymeshLogger } from '~/logger/polymesh-logger.service';
 import { MiddlewareMetadataModel } from '~/network/models/middleware-metadata.model';
 import { NetworkPropertiesModel } from '~/network/models/network-properties.model';
 import { PolymeshService } from '~/polymesh/polymesh.service';
 import { TransactionDto } from '~/transactions/dto/transaction.dto';
 import { SubmitResultModel } from '~/transactions/models/submit-result.model';
-import { handleSdkError } from '~/transactions/transactions.util';
-
-/**
- * Whether the error was raised while SCALE-decoding a client supplied payload. Depending on the code path the SDK
- * either wraps these in an `UnexpectedError` or lets the raw polkadot-js `createType(...)` error through
- */
-function isPayloadDecodeError(error: unknown): boolean {
-  if (isPolymeshError(error)) {
-    return error.code === ErrorCode.UnexpectedError && !!error.data?.type;
-  }
-
-  return error instanceof Error && error.message.startsWith('createType(');
-}
+import { getPayloadDecodeFailure, handleSdkError } from '~/transactions/transactions.util';
 
 @Injectable()
 export class NetworkService {
-  constructor(private readonly polymeshService: PolymeshService) {}
+  constructor(
+    private readonly polymeshService: PolymeshService,
+    private readonly logger: PolymeshLogger
+  ) {
+    this.logger.setContext(NetworkService.name);
+  }
 
   public async getNetworkProperties(): Promise<NetworkPropertiesModel> {
     return this.polymeshService.polymeshApi.network.getNetworkProperties();
@@ -73,8 +61,16 @@ export class NetworkService {
 
       return new SubmitResultModel(result);
     } catch (error) {
-      if (isPayloadDecodeError(error)) {
-        throw new AppValidationError('The transaction payload could not be decoded');
+      const decodeFailure = getPayloadDecodeFailure(error);
+      if (decodeFailure) {
+        const { type, detail } = decodeFailure;
+
+        // the detail can echo client input, so keep it on one line
+        this.logger.warn(
+          `failed to decode submitted transaction as ${type}: ${detail.replace(/\s+/g, ' ')}`
+        );
+
+        throw new AppValidationError(`The transaction payload could not be decoded as ${type}`);
       }
 
       throw handleSdkError(error);
