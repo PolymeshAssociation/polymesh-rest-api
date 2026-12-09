@@ -263,7 +263,7 @@ export function handleSdkError(err: unknown): AppError {
  *
  * @note errors for any other type are not attributed to the client, e.g. decoding block data while waiting for finalization
  */
-const PAYLOAD_DECODE_TYPES = ['Extrinsic', 'Call', 'Address', 'ExtrinsicSignature'];
+const PAYLOAD_DECODE_TYPES = new Set(['Extrinsic', 'Call', 'Address', 'ExtrinsicSignature']);
 
 export type PayloadDecodeFailure = {
   type: string;
@@ -295,7 +295,7 @@ export function getPayloadDecodeFailure(err: unknown): PayloadDecodeFailure | un
     detail = err.message;
   }
 
-  if (!type || !detail || !PAYLOAD_DECODE_TYPES.includes(type)) {
+  if (!type || !detail || !PAYLOAD_DECODE_TYPES.has(type)) {
     return undefined;
   }
 
