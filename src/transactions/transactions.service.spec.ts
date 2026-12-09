@@ -15,7 +15,7 @@ import {
 } from '@polymeshassociation/polymesh-sdk/types';
 import { when } from 'jest-when';
 
-import { AppInternalError } from '~/common/errors';
+import { AppInternalError, AppValidationError } from '~/common/errors';
 import { ProcessMode, TransactionType } from '~/common/types';
 import { AddressName } from '~/common/utils/amqp';
 import { EventsService } from '~/events/events.service';
@@ -280,6 +280,36 @@ describe('TransactionsService', () => {
 
     beforeEach(() => {
       mockSubscriptionsService.createSubscription.mockReturnValue(subscriptionId);
+    });
+
+    it('should refuse a disallowed webhook URL before preparing or running the transaction', async () => {
+      const error = new AppValidationError('webhook URL host "127.0.0.1" is a disallowed address');
+      mockSubscriptionsService.assertWebhookUrlAllowed.mockImplementation(() => {
+        throw error;
+      });
+
+      const transaction: MockPolymeshTransaction = new MockPolymeshTransaction();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const mockMethod: any = jest.fn().mockReturnValue(transaction);
+
+      await expect(
+        service.submit(
+          mockMethod,
+          {},
+          {
+            signer,
+            webhookUrl: 'http://127.0.0.1/hook',
+            processMode: ProcessMode.SubmitWithCallback,
+          }
+        )
+      ).rejects.toBe(error);
+
+      expect(mockSubscriptionsService.assertWebhookUrlAllowed).toHaveBeenCalledWith(
+        'http://127.0.0.1/hook'
+      );
+      expect(mockMethod).not.toHaveBeenCalled();
+      expect(transaction.run).not.toHaveBeenCalled();
+      expect(mockSubscriptionsService.createSubscription).not.toHaveBeenCalled();
     });
 
     it('should create a subscription, run the transaction, listen to changes on it (creating events), and return the first notification payload (single)', async () => {

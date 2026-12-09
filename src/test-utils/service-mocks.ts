@@ -144,6 +144,7 @@ export class MockEventsService {
 export class MockSubscriptionsService {
   findAll = jest.fn();
   findOne = jest.fn();
+  assertWebhookUrlAllowed = jest.fn();
   createSubscription = jest.fn();
   updateSubscription = jest.fn();
   batchMarkAsDone = jest.fn();

@@ -4,8 +4,12 @@ import { ConfigType } from '@nestjs/config';
 import { AxiosResponse } from 'axios';
 import { lastValueFrom } from 'rxjs';
 
-import { AppNotFoundError, AppValidationError } from '~/common/errors';
-import { assertWebhookUrlAllowed, createWebhookAgents } from '~/common/utils/webhook-url';
+import { AppNotFoundError } from '~/common/errors';
+import {
+  assertWebhookUrlAllowed,
+  createWebhookAgents,
+  isWebhookUrlRefusal,
+} from '~/common/utils/webhook-url';
 import { EventsService } from '~/events/events.service';
 import { EventType, GetPayload } from '~/events/types';
 import { PolymeshLogger } from '~/logger/polymesh-logger.service';
@@ -163,7 +167,7 @@ export class NotificationsService {
 
       await this.handleWebhookResponse(id, response);
     } catch (err) {
-      if (err instanceof AppValidationError) {
+      if (isWebhookUrlRefusal(err)) {
         logger.error(`Refusing to send notification "${id}":`, err);
 
         await this.updateNotification(id, {

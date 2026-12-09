@@ -4,9 +4,13 @@ import { ConfigType } from '@nestjs/config';
 import { AxiosResponse } from 'axios';
 import { lastValueFrom } from 'rxjs';
 
-import { AppNotFoundError, AppValidationError } from '~/common/errors';
+import { AppNotFoundError } from '~/common/errors';
 import { generateBase64Secret } from '~/common/utils';
-import { assertWebhookUrlAllowed, createWebhookAgents } from '~/common/utils/webhook-url';
+import {
+  assertWebhookUrlAllowed,
+  createWebhookAgents,
+  isWebhookUrlRefusal,
+} from '~/common/utils/webhook-url';
 import { PolymeshLogger } from '~/logger/polymesh-logger.service';
 import { ScheduleService } from '~/schedule/schedule.service';
 import subscriptionsConfig from '~/subscriptions/config/subscriptions.config';
@@ -82,10 +86,23 @@ export class SubscriptionsService {
     return sub;
   }
 
+  /**
+   * Ensure a webhook URL is one the server may call, so a disallowed URL is refused before any work is done for it
+   *
+   * @note hostnames are only resolved and checked when the webhook is called
+   *
+   * @throws AppValidationError if the URL is not allowed
+   */
+  public assertWebhookUrlAllowed(webhookUrl: string): void {
+    assertWebhookUrlAllowed(webhookUrl, this.allowPrivateAddresses);
+  }
+
   public async createSubscription(
     sub: Pick<SubscriptionModel, 'eventType' | 'eventScope' | 'webhookUrl' | 'legitimacySecret'>
   ): Promise<number> {
     const { subscriptionRepo, ttl, maxTries: triesLeft } = this;
+
+    this.assertWebhookUrlAllowed(sub.webhookUrl);
 
     const { id } = await subscriptionRepo.create({
       ...sub,
@@ -197,7 +214,7 @@ export class SubscriptionsService {
 
       await this.handleHandshakeResponse(id, response, secret);
     } catch (err) {
-      if (err instanceof AppValidationError) {
+      if (isWebhookUrlRefusal(err)) {
         logger.error(`Refusing to send handshake for subscription "${id}":`, err);
 
         await this.updateSubscription(id, {

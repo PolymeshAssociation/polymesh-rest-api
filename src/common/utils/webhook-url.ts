@@ -2,7 +2,7 @@ import { LookupAddress, LookupOptions } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
-import { BlockList, isIP, isIPv4, LookupFunction } from 'node:net';
+import { BlockList, isIP, isIPv4, isIPv6, LookupFunction } from 'node:net';
 
 import { AppValidationError } from '~/common/errors';
 
@@ -34,33 +34,88 @@ const blockedAddresses = new BlockList();
   [
     ['::', 128], // unspecified
     ['::1', 128], // loopback
+    ['64:ff9b:1::', 48], // NOSONAR - local-use NAT64 (RFC 8215), only reaches internal networks
     ['fc00::', 7], // NOSONAR - unique local (private)
     ['fe80::', 10], // NOSONAR - link-local
+    ['fec0::', 10], // NOSONAR - site-local (deprecated, still routed internally by some networks)
     ['ff00::', 8], // NOSONAR - multicast
   ] as const
 ).forEach(([network, prefix]) => blockedAddresses.addSubnet(network, prefix, 'ipv6'));
 
 /**
- * Extract the IPv4 address embedded in an IPv4-mapped (`::ffff:a.b.c.d`) or IPv4-compatible (`::a.b.c.d`) IPv6 address
+ * Parse an IPv6 address into its eight 16-bit groups, or return undefined if it is not a valid IPv6 address
  */
-const toEmbeddedIpv4 = (address: string): string | undefined => {
-  const match = /^::(?:ffff:)?(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i.exec(
-    address
-  );
+const toIpv6Groups = (address: string): number[] | undefined => {
+  // drop any zone index (e.g. `fe80::1%eth0`)
+  let text = address.split('%')[0];
 
-  if (!match) {
+  if (!isIPv6(text)) {
     return undefined;
   }
 
-  const [, dotted, high, low] = match;
-
-  if (dotted) {
-    return dotted;
+  // rewrite a trailing dotted IPv4 (e.g. `::ffff:1.2.3.4`) as two hex groups
+  const dottedTail = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+  if (dottedTail) {
+    const [a, b, c, d] = dottedTail.slice(1).map(Number);
+    text = `${text.slice(0, dottedTail.index)}${((a << 8) | b).toString(16)}:${(
+      (c << 8) |
+      d
+    ).toString(16)}`;
   }
 
-  const value = (Number.parseInt(high, 16) << 16) | Number.parseInt(low, 16);
+  const toGroups = (part: string): number[] =>
+    part ? part.split(':').map(group => Number.parseInt(group, 16)) : [];
 
-  return [24, 16, 8, 0].map(shift => (value >>> shift) & 0xff).join('.');
+  const [head, tail] = text.split('::');
+  const headGroups = toGroups(head);
+
+  if (tail === undefined) {
+    return headGroups;
+  }
+
+  const tailGroups = toGroups(tail);
+  const zeros = new Array<number>(8 - headGroups.length - tailGroups.length).fill(0);
+
+  return [...headGroups, ...zeros, ...tailGroups];
+};
+
+/**
+ * Extract the IPv4 address embedded in an IPv6 address that carries one, so it can be checked against the IPv4
+ *   blocklist. Covers:
+ *
+ * - IPv4-compatible (`::a.b.c.d`) and IPv4-mapped (`::ffff:a.b.c.d`)
+ * - IPv4-translated (`::ffff:0:a.b.c.d`)
+ * - NAT64 well-known prefix (`64:ff9b::a.b.c.d`), which a NAT64 gateway translates to the IPv4 address
+ * - 6to4 (`2002:aabb:ccdd::/48`), whose relay forwards to the IPv4 address in the second and third groups
+ */
+const toEmbeddedIpv4 = (address: string): string | undefined => {
+  const groups = toIpv6Groups(address);
+
+  if (!groups) {
+    return undefined;
+  }
+
+  const allZero = (from: number, to: number): boolean =>
+    groups.slice(from, to).every(group => group === 0);
+  const toIpv4 = (high: number, low: number): string =>
+    [high >>> 8, high & 0xff, low >>> 8, low & 0xff].join('.');
+
+  const [first, second, third] = groups;
+  const [fifth, sixth, seventh, eighth] = groups.slice(4);
+
+  const isCompatibleOrMapped = allZero(0, 5) && (sixth === 0 || sixth === 0xffff);
+  const isTranslated = allZero(0, 4) && fifth === 0xffff && sixth === 0;
+  const isNat64 = first === 0x64 && second === 0xff9b && allZero(2, 6);
+
+  if (isCompatibleOrMapped || isTranslated || isNat64) {
+    return toIpv4(seventh, eighth);
+  }
+
+  if (first === 0x2002) {
+    return toIpv4(second, third);
+  }
+
+  return undefined;
 };
 
 /**
@@ -182,3 +237,11 @@ export const assertWebhookUrlAllowed = (
     throw new AppValidationError(`webhook URL host "${hostname}" is a disallowed address`);
   }
 };
+
+/**
+ * Returns true if the error means a webhook URL or its resolved address is not allowed. The agents' `lookup` rejects
+ *   on the socket, and axios 1.x wraps socket errors in an `AxiosError` that keeps the original error as its `cause`
+ */
+export const isWebhookUrlRefusal = (err: unknown): boolean =>
+  err instanceof AppValidationError ||
+  (err instanceof Error && (err as { cause?: unknown }).cause instanceof AppValidationError);

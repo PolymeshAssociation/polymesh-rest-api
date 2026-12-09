@@ -5,12 +5,16 @@ import { LookupOptions } from 'node:dns';
 import { Agent as HttpAgent, createServer, get, Server } from 'node:http';
 import { AddressInfo } from 'node:net';
 
+import { HttpService } from '@nestjs/axios';
+import { lastValueFrom } from 'rxjs';
+
 import { AppValidationError } from '~/common/errors';
 import {
   assertWebhookUrlAllowed,
   createWebhookAgents,
   createWebhookLookup,
   isBlockedAddress,
+  isWebhookUrlRefusal,
 } from '~/common/utils/webhook-url';
 
 jest.mock('node:dns/promises', () => ({
@@ -52,6 +56,17 @@ describe('webhook-url', () => {
       '::ffff:a9fe:a9fe',
       '::ffff:10.0.0.1',
       '::127.0.0.1',
+      '::ffff:0:127.0.0.1',
+      '::ffff:0:a9fe:a9fe',
+      '64:ff9b::169.254.169.254',
+      '64:ff9b::a9fe:a9fe',
+      '64:ff9b::10.0.0.1',
+      '64:ff9b:1::1',
+      '2002:a9fe:a9fe::1',
+      '2002:7f00:1::',
+      'fec0::1',
+      'feff::1',
+      'fe80::1%eth0',
     ])('should block %s', address => {
       expect(isBlockedAddress(address)).toBe(true);
     });
@@ -64,6 +79,10 @@ describe('webhook-url', () => {
       '2606:4700:4700::1111',
       '::ffff:8.8.8.8',
       '::ffff:808:808',
+      '::ffff:0:8.8.8.8',
+      '64:ff9b::8.8.8.8',
+      '64:ff9b::808:808',
+      '2002:808:808::1',
     ])('should allow %s', address => {
       expect(isBlockedAddress(address)).toBe(false);
     });
@@ -225,12 +244,46 @@ describe('webhook-url', () => {
       expect(mockLookup).toHaveBeenCalledTimes(1);
     });
 
+    it('should surface a refusal at connect time through a real axios request', async () => {
+      mockLookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+
+      const error = await lastValueFrom(
+        new HttpService().post(
+          `http://rebind.example.com:${port}/hook`,
+          {},
+          { proxy: false, maxRedirects: 0, ...createWebhookAgents() }
+        )
+      ).catch((err: unknown) => err);
+
+      expect(isWebhookUrlRefusal(error)).toBe(true);
+      expect(receivedHost).toBeUndefined();
+    });
+
     it('should use the validating lookup for https connections', () => {
       const { httpsAgent } = createWebhookAgents();
 
       expect((httpsAgent as unknown as { options: { lookup: unknown } }).options.lookup).toEqual(
         expect.any(Function)
       );
+    });
+  });
+
+  describe('isWebhookUrlRefusal', () => {
+    it('should recognise a refusal raised directly or wrapped as the cause of another error', () => {
+      const refusal = new AppValidationError('disallowed address');
+
+      expect(isWebhookUrlRefusal(refusal)).toBe(true);
+      expect(isWebhookUrlRefusal(Object.assign(new Error('wrapped'), { cause: refusal }))).toBe(
+        true
+      );
+    });
+
+    it('should not treat other errors as refusals', () => {
+      expect(isWebhookUrlRefusal(new Error('ECONNREFUSED'))).toBe(false);
+      expect(isWebhookUrlRefusal(Object.assign(new Error('x'), { cause: new Error('y') }))).toBe(
+        false
+      );
+      expect(isWebhookUrlRefusal('disallowed')).toBe(false);
     });
   });
 });

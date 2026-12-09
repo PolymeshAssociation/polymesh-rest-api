@@ -14,6 +14,6 @@ export default registerAs('subscriptions', () => {
     ttl: Number(SUBSCRIPTIONS_TTL),
     maxTries: Number(SUBSCRIPTIONS_MAX_HANDSHAKE_TRIES),
     retryInterval: Number(SUBSCRIPTIONS_HANDSHAKE_RETRY_INTERVAL),
-    allowPrivateAddresses: WEBHOOK_ALLOW_PRIVATE_ADDRESSES === 'true',
+    allowPrivateAddresses: WEBHOOK_ALLOW_PRIVATE_ADDRESSES?.toLowerCase() === 'true',
   };
 });

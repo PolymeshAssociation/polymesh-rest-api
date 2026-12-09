@@ -9,6 +9,6 @@ export default registerAs('notifications', () => {
   return {
     maxTries: Number(NOTIFICATIONS_MAX_TRIES),
     retryInterval: Number(NOTIFICATIONS_RETRY_INTERVAL),
-    allowPrivateAddresses: WEBHOOK_ALLOW_PRIVATE_ADDRESSES === 'true',
+    allowPrivateAddresses: WEBHOOK_ALLOW_PRIVATE_ADDRESSES?.toLowerCase() === 'true',
   };
 });

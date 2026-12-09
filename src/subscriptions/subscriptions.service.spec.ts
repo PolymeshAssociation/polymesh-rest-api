@@ -28,6 +28,7 @@ jest.mock('rxjs', () => ({
 jest.mock('~/common/utils/webhook-url', () => ({
   assertWebhookUrlAllowed: mockAssertWebhookUrlAllowed,
   createWebhookAgents: (): typeof mockWebhookAgents => mockWebhookAgents,
+  isWebhookUrlRefusal: jest.requireActual('~/common/utils/webhook-url').isWebhookUrlRefusal,
 }));
 jest.mock('crypto', () => ({
   ...jest.requireActual('crypto'),
@@ -173,6 +174,25 @@ describe('SubscriptionsService', () => {
   });
 
   describe('createSubscription', () => {
+    it('should refuse a disallowed webhook URL without creating a subscription', async () => {
+      const error = new AppValidationError('webhook URL host "127.0.0.1" is a disallowed address');
+      mockAssertWebhookUrlAllowed.mockImplementationOnce(() => {
+        throw error;
+      });
+
+      await expect(
+        service.createSubscription({
+          eventScope: '0x03',
+          eventType: EventType.TransactionUpdate,
+          webhookUrl: 'http://127.0.0.1/hook',
+          legitimacySecret,
+        })
+      ).rejects.toBe(error);
+
+      expect(mockSubscriptionRepo.create).not.toHaveBeenCalled();
+      expect(mockScheduleService.addTimeout).not.toHaveBeenCalled();
+    });
+
     it('should create a subscription and return its ID, and send a handshake to the webhook, retrying if it fails', async () => {
       const eventType = EventType.TransactionUpdate;
       const eventScope = '0x03';
@@ -198,6 +218,7 @@ describe('SubscriptionsService', () => {
 
       expect(result).toEqual(3);
 
+      expect(mockAssertWebhookUrlAllowed).toHaveBeenCalledWith(webhookUrl, false);
       expect(mockSubscriptionRepo.create).toHaveBeenCalledWith(
         expect.objectContaining({ status: SubscriptionStatus.Inactive })
       );
@@ -264,6 +285,14 @@ describe('SubscriptionsService', () => {
     });
   });
 
+  describe('assertWebhookUrlAllowed', () => {
+    it('should check the URL with the configured private address setting', () => {
+      service.assertWebhookUrlAllowed('https://example.com/hook');
+
+      expect(mockAssertWebhookUrlAllowed).toHaveBeenCalledWith('https://example.com/hook', false);
+    });
+  });
+
   describe('sendHandshake', () => {
     it('should reject the subscription without sending a handshake if the webhook URL is not allowed', async () => {
       const webhookUrl = 'http://169.254.169.254/latest/meta-data';
@@ -311,6 +340,22 @@ describe('SubscriptionsService', () => {
 
       it('should reject the subscription if the host resolves to a disallowed address at connect time', async () => {
         mockLastValueFrom.mockRejectedValue(new AppValidationError('disallowed address'));
+
+        await unsafeService.sendHandshake(5);
+
+        expect(mockSubscriptionRepo.update).toHaveBeenCalledWith(5, {
+          triesLeft: 0,
+          status: SubscriptionStatus.Rejected,
+        });
+        expect(mockScheduleService.addTimeout).not.toHaveBeenCalled();
+      });
+
+      it('should reject the subscription if the disallowed address error is wrapped by axios', async () => {
+        const axiosError = Object.assign(new Error('disallowed address'), {
+          isAxiosError: true,
+          cause: new AppValidationError('disallowed address'),
+        });
+        mockLastValueFrom.mockRejectedValue(axiosError);
 
         await unsafeService.sendHandshake(5);
 

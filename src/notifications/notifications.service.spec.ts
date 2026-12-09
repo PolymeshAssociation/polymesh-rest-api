@@ -36,6 +36,7 @@ jest.mock('rxjs', () => ({
 jest.mock('~/common/utils/webhook-url', () => ({
   assertWebhookUrlAllowed: mockAssertWebhookUrlAllowed,
   createWebhookAgents: (): typeof mockWebhookAgents => mockWebhookAgents,
+  isWebhookUrlRefusal: jest.requireActual('~/common/utils/webhook-url').isWebhookUrlRefusal,
 }));
 
 describe('NotificationsService', () => {
@@ -302,39 +303,51 @@ describe('NotificationsService', () => {
       expect(mockScheduleService.addTimeout).not.toHaveBeenCalled();
     });
 
-    it('should fail the notification if the host resolves to a disallowed address at connect time', async () => {
-      when(notificationRepo.findById)
-        .calledWith(3)
-        .mockResolvedValue(
-          createMock<NotificationModel>({
-            id: 3,
-            subscriptionId: 1,
-            eventId: 1,
-            triesLeft: maxTries,
-            status: NotificationStatus.Active,
-          })
-        );
-      mockSubscriptionsService.findOne.mockReturnValue({
-        webhookUrl: 'https://rebind.example.com/hook',
-        id: 1,
-        isExpired: () => false,
-        legitimacySecret: 'someSecret',
-      });
-      mockEventsService.findOne.mockReturnValue({
-        payload: {},
-        type: EventType.TransactionUpdate,
-        scope: '0x01',
-      });
-      mockLastValueFrom.mockRejectedValue(new AppValidationError('disallowed address'));
+    it.each([
+      ['raised directly', new AppValidationError('disallowed address')],
+      [
+        'wrapped by axios',
+        Object.assign(new Error('disallowed address'), {
+          isAxiosError: true,
+          cause: new AppValidationError('disallowed address'),
+        }),
+      ],
+    ])(
+      'should fail the notification if the host resolves to a disallowed address at connect time (%s)',
+      async (_, error) => {
+        when(notificationRepo.findById)
+          .calledWith(3)
+          .mockResolvedValue(
+            createMock<NotificationModel>({
+              id: 3,
+              subscriptionId: 1,
+              eventId: 1,
+              triesLeft: maxTries,
+              status: NotificationStatus.Active,
+            })
+          );
+        mockSubscriptionsService.findOne.mockReturnValue({
+          webhookUrl: 'https://rebind.example.com/hook',
+          id: 1,
+          isExpired: () => false,
+          legitimacySecret: 'someSecret',
+        });
+        mockEventsService.findOne.mockReturnValue({
+          payload: {},
+          type: EventType.TransactionUpdate,
+          scope: '0x01',
+        });
+        mockLastValueFrom.mockRejectedValue(error);
 
-      await unsafeService.sendNotification(3);
+        await unsafeService.sendNotification(3);
 
-      expect(notificationRepo.update).toHaveBeenCalledWith(3, {
-        triesLeft: 0,
-        status: NotificationStatus.Failed,
-      });
-      expect(mockScheduleService.addTimeout).not.toHaveBeenCalled();
-    });
+        expect(notificationRepo.update).toHaveBeenCalledWith(3, {
+          triesLeft: 0,
+          status: NotificationStatus.Failed,
+        });
+        expect(mockScheduleService.addTimeout).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('updateSubscription', () => {

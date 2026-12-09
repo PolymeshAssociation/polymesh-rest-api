@@ -86,6 +86,12 @@ export class TransactionsService {
     | OfflineReceiptModel
   > {
     const { processMode, signer, webhookUrl, mortality, nonce, metadata } = transactionOptions;
+
+    if (processMode === ProcessMode.SubmitWithCallback) {
+      // refuse a disallowed webhook before the transaction is submitted
+      this.subscriptionsService.assertWebhookUrlAllowed(webhookUrl!);
+    }
+
     const signingAccount = await this.getSigningAccount(signer);
     const sdkOptions = { signingAccount, mortality, nonce };
     try {
