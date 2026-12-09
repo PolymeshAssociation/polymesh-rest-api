@@ -3,8 +3,10 @@ const mockHexStripPrefix = jest.fn().mockImplementation(params => params);
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
-import { TxTags } from '@polymeshassociation/polymesh-sdk/types';
+import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
+import { ErrorCode, TxTags } from '@polymeshassociation/polymesh-sdk/types';
 
+import { AppInternalError, AppValidationError } from '~/common/errors';
 import { MockMiddlewareMetadata } from '~/network/mocks/middleware-metadata.mock';
 import { MockNetworkProperties } from '~/network/mocks/network-properties.mock';
 import { NetworkService } from '~/network/network.service';
@@ -155,6 +157,58 @@ describe('NetworkService', () => {
       const result = await networkService.submitTransaction(mockBody);
 
       expect(result).toEqual(extrinsicWithFees);
+    });
+
+    describe('when the SDK throws', () => {
+      const mockBody = {
+        signature: '0x02',
+        payload: {},
+        rawPayload: {},
+        method: '0x01',
+      } as unknown as TransactionDto;
+
+      it('should throw a validation error for a payload that cannot be decoded', async () => {
+        mockPolymeshApi.network.submitTransaction.mockRejectedValue(
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: 'Could not create internal Polymesh type: "Extrinsic"',
+            data: { type: 'Extrinsic', params: {}, error: new Error('decode failed') },
+          })
+        );
+
+        await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(
+          AppValidationError
+        );
+      });
+
+      it('should throw a validation error for a raw polkadot decode error', async () => {
+        mockPolymeshApi.network.submitTransaction.mockRejectedValue(
+          new Error('createType(Address):: Decoding notanaddress: Invalid decoded address length')
+        );
+
+        await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(
+          AppValidationError
+        );
+      });
+
+      it('should map other SDK errors with handleSdkError', async () => {
+        mockPolymeshApi.network.submitTransaction.mockRejectedValue(
+          new PolymeshError({
+            code: ErrorCode.ValidationError,
+            message: '`signature` should be a hex encoded string',
+          })
+        );
+
+        await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(
+          AppValidationError
+        );
+      });
+
+      it('should throw an internal error for unexpected failures', async () => {
+        mockPolymeshApi.network.submitTransaction.mockRejectedValue(new Error('boom'));
+
+        await expect(networkService.submitTransaction(mockBody)).rejects.toThrow(AppInternalError);
+      });
     });
   });
 

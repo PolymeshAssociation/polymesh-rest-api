@@ -2,13 +2,33 @@ import { Injectable } from '@nestjs/common';
 import { hexStripPrefix } from '@polkadot/util';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { ProtocolFees } from '@polymeshassociation/polymesh-sdk/api/client/types';
-import { Account, ExtrinsicDataWithFees, TxTag } from '@polymeshassociation/polymesh-sdk/types';
+import {
+  Account,
+  ErrorCode,
+  ExtrinsicDataWithFees,
+  TxTag,
+} from '@polymeshassociation/polymesh-sdk/types';
+import { isPolymeshError } from '@polymeshassociation/polymesh-sdk/utils';
 
+import { AppValidationError } from '~/common/errors';
 import { MiddlewareMetadataModel } from '~/network/models/middleware-metadata.model';
 import { NetworkPropertiesModel } from '~/network/models/network-properties.model';
 import { PolymeshService } from '~/polymesh/polymesh.service';
 import { TransactionDto } from '~/transactions/dto/transaction.dto';
 import { SubmitResultModel } from '~/transactions/models/submit-result.model';
+import { handleSdkError } from '~/transactions/transactions.util';
+
+/**
+ * Whether the error was raised while SCALE-decoding a client supplied payload. Depending on the code path the SDK
+ * either wraps these in an `UnexpectedError` or lets the raw polkadot-js `createType(...)` error through
+ */
+function isPayloadDecodeError(error: unknown): boolean {
+  if (isPolymeshError(error)) {
+    return error.code === ErrorCode.UnexpectedError && !!error.data?.type;
+  }
+
+  return error instanceof Error && error.message.startsWith('createType(');
+}
 
 @Injectable()
 export class NetworkService {
@@ -45,12 +65,20 @@ export class NetworkService {
   public async submitTransaction(transaction: TransactionDto): Promise<SubmitResultModel> {
     const { signature, ...txPayload } = transaction;
 
-    const result = await this.polymeshService.polymeshApi.network.submitTransaction(
-      { ...txPayload, multiSig: null },
-      signature
-    );
+    try {
+      const result = await this.polymeshService.polymeshApi.network.submitTransaction(
+        { ...txPayload, multiSig: null },
+        signature
+      );
 
-    return new SubmitResultModel(result);
+      return new SubmitResultModel(result);
+    } catch (error) {
+      if (isPayloadDecodeError(error)) {
+        throw new AppValidationError('The transaction payload could not be decoded');
+      }
+
+      throw handleSdkError(error);
+    }
   }
 
   public async getMiddlewareMetadata(): Promise<MiddlewareMetadataModel | null> {
