@@ -251,11 +251,44 @@ export function handleSdkError(err: unknown): AppError {
     }
   }
 
+  if (isNodeRejection(err)) {
+    // the node refused the extrinsic because of what the client sent, and the message says why
+    return new AppUnprocessableError(err.message);
+  }
+
   if (err instanceof Error) {
     return new AppInternalError(err.message);
   }
 
   return new AppInternalError('An unexpected error occurred');
+}
+
+/**
+ * Substrate RPC codes for an extrinsic the node refuses to accept into its pool because of the submitted transaction
+ *
+ * - 1010: invalid transaction (bad signature, stale or future nonce, cannot pay fees, ...)
+ * - 1011: unknown transaction validity (e.g. the extrinsic is not acceptable as sent, such as an unsigned one)
+ * - 1012: temporarily banned (recently found invalid)
+ * - 1013: already imported
+ * - 1014: priority too low (replaces a pending transaction with the same nonce)
+ */
+const NODE_REJECTION_CODES = new Set([1010, 1011, 1012, 1013, 1014]);
+
+/**
+ * Whether the error is a polkadot-js `RpcError` for a transaction the node refused because of the client's input
+ *
+ * @note connectivity and other node failures use different codes (or none) and are not matched
+ */
+function isNodeRejection(err: unknown): err is Error {
+  if (!(err instanceof Error)) {
+    return false;
+  }
+
+  const { code } = err as { code?: unknown };
+
+  return (
+    typeof code === 'number' && NODE_REJECTION_CODES.has(code) && err.message.startsWith(`${code}:`)
+  );
 }
 
 /**

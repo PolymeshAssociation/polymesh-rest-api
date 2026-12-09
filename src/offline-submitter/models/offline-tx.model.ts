@@ -7,6 +7,10 @@ import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
 export enum OfflineTxStatus {
   Signed = 'Signed',
   Finalized = 'Finalized',
+  /**
+   * The node refused the transaction, so it was never included in a block
+   */
+  Failed = 'Failed',
 }
 
 export class OfflineTxModel {

@@ -12,7 +12,10 @@ import { RawPayloadDto } from '~/transactions/dto/raw-payload.dto';
  *
  * @note the SDK doesn't check this. A signature that is too short but has a valid key type is accepted and broadcast
  */
-const SIGNATURE_REGEX = /^(0x)?(0[01][0-9a-f]{128}|02[0-9a-f]{130})$/i;
+export const SIGNATURE_FORMAT_MESSAGE =
+  'signature must be a hex string of a key type byte (`00` ed25519, `01` sr25519, `02` ecdsa) followed by a signature of the matching length';
+
+export const SIGNATURE_REGEX = /^(0x)?(0[01][0-9a-f]{128}|02[0-9a-f]{130})$/i;
 
 export class TransactionDto {
   @ApiProperty({
@@ -22,10 +25,7 @@ export class TransactionDto {
     example:
       '0x012016ceb0854616be2feed01212aa42815a92d2ae34feae3a0924058563ca81042933ebc25303e7d79026f734d867da4de106d22c0fb22a0a8303a9b0be49bd8f',
   })
-  @Matches(SIGNATURE_REGEX, {
-    message:
-      'signature must be a hex string of a key type byte (`00` ed25519, `01` sr25519, `02` ecdsa) followed by a signature of the matching length',
-  })
+  @Matches(SIGNATURE_REGEX, { message: SIGNATURE_FORMAT_MESSAGE })
   readonly signature: string;
 
   @ApiProperty({

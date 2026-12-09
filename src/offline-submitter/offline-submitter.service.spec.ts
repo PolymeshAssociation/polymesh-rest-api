@@ -127,5 +127,24 @@ describe('OfflineSubmitterService', () => {
         })
       );
     });
+
+    it('should mark the transaction failed and not publish a finalization if the node refuses it', async () => {
+      when(mockRepo.createTx).mockResolvedValue(offlineModel);
+      mockMessageService.sendMessage.mockClear();
+
+      const networkMock = createMock<typeof mockPolymeshService.polymeshApi.network>();
+      networkMock.submitTransaction.mockRejectedValue(
+        new Error('1010: Invalid Transaction: Transaction has a bad signature')
+      );
+      mockPolymeshService.polymeshApi.network = networkMock;
+
+      await expect(service.submit(signatureModel)).resolves.toBeUndefined();
+
+      expect(mockRepo.updateTx).toHaveBeenCalledWith(
+        'someId',
+        expect.objectContaining({ id: 'someId', status: OfflineTxStatus.Failed })
+      );
+      expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+    });
   });
 });

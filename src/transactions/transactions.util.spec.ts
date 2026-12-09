@@ -296,6 +296,41 @@ describe('handleSdkError messages', () => {
   });
 });
 
+describe('handleSdkError node rejections', () => {
+  const rpcError = (code: number, message: string): Error =>
+    Object.assign(new Error(message), { code, name: 'RpcError' });
+
+  it.each([
+    [1010, '1010: Invalid Transaction: Transaction has a bad signature'],
+    [1010, '1010: Invalid Transaction: Inability to pay some fees , e.g. account balance too low'],
+    [1011, '1011: Unknown Transaction Validity: NoUnsignedValidator'],
+    [1012, '1012: Transaction temporarily Banned'],
+    [1013, '1013: Transaction Already Imported'],
+    [1014, '1014: Priority is too low: (1 vs 1)'],
+  ])('should map RPC code %s to a 422 that keeps the node message', (code, message) => {
+    const inputError = rpcError(code, message);
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(false);
+
+    const error = handleSdkError(inputError);
+
+    expect(error).toBeInstanceOf(AppUnprocessableError);
+    expect(error.message).toContain(message);
+  });
+
+  it.each([
+    ['an RPC error with another code', rpcError(-32603, '-32603: Internal error')],
+    ['a code that does not match the message', rpcError(1010, 'something else')],
+    [
+      'a connectivity error',
+      Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+    ],
+  ])('should keep %s as an internal error', (_, inputError) => {
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(false);
+
+    expect(handleSdkError(inputError)).toBeInstanceOf(AppInternalError);
+  });
+});
+
 describe('getPayloadDecodeFailure', () => {
   it('should return the type and the underlying cause from an UnexpectedError that carries them', () => {
     const inputError = new PolymeshError({

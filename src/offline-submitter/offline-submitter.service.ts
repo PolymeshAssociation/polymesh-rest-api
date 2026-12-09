@@ -51,10 +51,24 @@ export class OfflineSubmitterService {
     });
 
     this.logger.log(`submitting transaction: ${id}`);
-    const result = await this.polymeshService.polymeshApi.network.submitTransaction(
-      transaction.payload,
-      signature
-    );
+    let result;
+    try {
+      result = await this.polymeshService.polymeshApi.network.submitTransaction(
+        transaction.payload,
+        signature
+      );
+    } catch (error) {
+      // the node refused the transaction (e.g. bad signature, stale nonce), so it will never finalize
+      this.logger.error(
+        `transaction failed: ${id} - ${(error as Error)?.message}`,
+        (error as Error)?.stack
+      );
+
+      transaction.status = OfflineTxStatus.Failed;
+      await this.updateTransaction(transaction);
+
+      return;
+    }
     this.logger.log(`transaction finalized: ${id}`);
 
     const resultData = JSON.parse(JSON.stringify(result)); // make sure its serializes properly
