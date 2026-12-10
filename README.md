@@ -194,6 +194,14 @@ Before sending any information to the endpoint the service will first make a req
 
 If you are a developer you can toggle an endpoint to aid with testing by setting the env `DEVELOPER_UTILS=true` which will enabled a endpoint at `/developer-testing/webhook` which can then be supplied as the `webhookUrl`. Note, the IsUrl validator doesn't recognize `localhost` as a valid URL, either use the IP `127.0.0.1` or create an entry in `/etc/hosts` like `127.0.0.1 rest.local` and use that instead.
 
+#### Webhook delivery restrictions
+
+To stop webhooks from being used to reach internal services, the server applies these rules to every handshake and notification:
+
+- **Internal addresses are refused.** A `webhookUrl` whose host is, or resolves to, a loopback, private, link-local (including cloud metadata endpoints such as `169.254.169.254`) or other internal address is refused. A URL whose host is such an IP literal is rejected with a `400` when the subscription or `submitWithCallback` transaction is created. A hostname is checked when the connection is made, so one that resolves to an internal address leaves its subscription `rejected` and its notifications `failed`. The developer testing endpoint above is on such an address, so set `WEBHOOK_ALLOW_PRIVATE_ADDRESSES=true` when using it locally.
+- **Proxies are not used.** Webhook requests connect directly to the webhook host so its address can be checked, and ignore `HTTP_PROXY`/`HTTPS_PROXY`. A deployment that can only reach the internet through a proxy cannot deliver webhooks.
+- **Redirects are not followed.** A webhook that answers with a `3xx` (for example an `http` to `https` redirect) is treated as a failed delivery and retried until it runs out of tries. Use the final URL as the `webhookUrl`.
+
 #### Warning
 
 Webhooks are still being developed and should not be used against mainnet. However the API should be stable to develop against for testing and demo purposes
