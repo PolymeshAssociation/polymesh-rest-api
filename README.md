@@ -110,6 +110,20 @@ ARTEMIS_PASSWORD=artemis ## Artemis password ##
 ARTEMIS_PORT=5672 ## Port of AMQP acceptor ##
 ```
 
+## Upgrading
+
+Postgres migrations are not run on startup. When a release adds a migration, run `yarn postgres:migration:run` against the database before starting that release.
+
+### Hashed API key secrets
+
+The release that stores API key secrets as SHA-256 hashes renames the `api_key.secret` column to `secretHash` and hashes the stored secrets in place. Running instances of the previous version can't read the renamed column, and the new version can't start serving API keys until the column exists, so a rolling deploy will fail authentication on one side or the other. Upgrade in this order:
+
+1. Stop every REST API instance that uses the database
+1. Run `yarn postgres:migration:run`. It needs PostgreSQL 11 or later for the built-in `sha256()` function; on an older server it fails and rolls back, leaving the database unchanged
+1. Start the new version
+
+Existing API keys keep working. Reverting the migration deletes every API key, since secrets can't be recovered from their hashes, so they must be issued again.
+
 ## Signing Transactions
 
 The REST API has endpoints that submit transactions to the block chain (generally POST routes). Each of these endpoints share a field `"options"` that controls what key will sign it, and how it will be processed.
@@ -239,9 +253,7 @@ Currently there are two datastore available:
 
 `package.json` contains scripts to help manage the development postgres service defined in `docker-compose.yml`. These are all prefixed with `postgres:dev`, e.g. `yarn postgres:dev:start`, which will use the configuration defined in `postgres.dev.config`.
 
-API key secrets are only stored as SHA-256 hashes, so a secret can be read just once, from the response that creates it.
-
-**Upgrading:** an existing database must be migrated (`yarn postgres:migration:run`) before starting a version which hashes API keys. Existing keys keep working. Reverting that migration deletes every API key, as the secrets can't be recovered, so they must be issued again.
+API key secrets are only stored as SHA-256 hashes, so a secret can be read just once, from the response that creates it. See [Upgrading](#upgrading) before moving an existing Postgres database to this version.
 
 To implement a new repo for a service, first define an abstract class describing the desired interface. Also write a test suite to specify the expected behavior from an implementation. Then in the concrete implementations define a new Repo that satisfies the test suite.
 
