@@ -224,6 +224,11 @@ export function handleSdkError(err: unknown): AppError {
       throw new AppValidationError(message);
     }
 
+    if (code === ErrorCode.UnexpectedError && isNodeRejection(err)) {
+      // the SDK wraps the node's refusal of a submitted transaction, keeping its message
+      return new AppUnprocessableError(message);
+    }
+
     switch (code) {
       case ErrorCode.NoDataChange:
       case ErrorCode.ValidationError:
@@ -251,7 +256,7 @@ export function handleSdkError(err: unknown): AppError {
     }
   }
 
-  if (isNodeRejection(err)) {
+  if (err instanceof Error && isNodeRejection(err)) {
     // the node refused the extrinsic because of what the client sent, and the message says why
     return new AppUnprocessableError(err.message);
   }
@@ -275,20 +280,16 @@ export function handleSdkError(err: unknown): AppError {
 const NODE_REJECTION_CODES = new Set([1010, 1011, 1012, 1013, 1014]);
 
 /**
- * Whether the error is a polkadot-js `RpcError` for a transaction the node refused because of the client's input
+ * Whether the error reports that the node refused a submitted transaction because of the client's input
  *
- * @note connectivity and other node failures use different codes (or none) and are not matched
+ * @note the SDK wraps the polkadot-js `RpcError` in a `PolymeshError` (`UnexpectedError`) that keeps its message, so
+ *   this goes by the `<code>: <reason>` message the node sends rather than by the error's own `code`. Connectivity and
+ *   other node failures use different codes and are not matched
  */
-function isNodeRejection(err: unknown): err is Error {
-  if (!(err instanceof Error)) {
-    return false;
-  }
+function isNodeRejection(err: Error): boolean {
+  const code = /^(\d+): /.exec(err.message)?.[1];
 
-  const { code } = err as { code?: unknown };
-
-  return (
-    typeof code === 'number' && NODE_REJECTION_CODES.has(code) && err.message.startsWith(`${code}:`)
-  );
+  return code !== undefined && NODE_REJECTION_CODES.has(Number(code));
 }
 
 /**
