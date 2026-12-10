@@ -25,13 +25,11 @@ jest.mock('rxjs', () => ({
   ...jest.requireActual('rxjs'),
   lastValueFrom: mockLastValueFrom,
 }));
-jest.mock('~/common/utils/webhook-url', () => ({
-  assertWebhookUrlAllowed: mockAssertWebhookUrlAllowed,
-  createWebhookAgents: (): typeof mockWebhookAgents => mockWebhookAgents,
-  isWebhookUrlRefusal: jest.requireActual('~/common/utils/webhook-url').isWebhookUrlRefusal,
-  WEBHOOK_MAX_RESPONSE_BYTES: jest.requireActual('~/common/utils/webhook-url')
-    .WEBHOOK_MAX_RESPONSE_BYTES,
-}));
+jest.mock('~/common/utils/webhook-url', () =>
+  jest
+    .requireActual('~/test-utils/webhook-url-mock')
+    .createWebhookUrlModuleMock(mockAssertWebhookUrlAllowed, mockWebhookAgents)
+);
 jest.mock('crypto', () => ({
   ...jest.requireActual('crypto'),
   randomBytes: mockRandomBytes,

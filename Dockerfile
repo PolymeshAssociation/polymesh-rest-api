@@ -1,4 +1,5 @@
-FROM node:24.22.1-alpine3.24@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS builder
+# node:24.22.1-alpine3.24, pinned by digest
+FROM node@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53 AS builder
 
 RUN apk add --no-cache \
     cmake \
@@ -25,7 +26,8 @@ RUN yarn install \
     yarn remove $(cat package.json | jq -r '.devDependencies | keys | join(" ")') && \
     rm -r /home/node/.cache/
 
-FROM node:24.22.1-alpine3.24@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
+# node:24.22.1-alpine3.24, pinned by digest
+FROM node@sha256:06d7adf3e0ef61a13f1d28682726366f97a15aa1888c934d3ecec86c33918b53
 WORKDIR /home/node
 ENV NODE_ENV=production
 
