@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigType } from '@nestjs/config';
 import { hexStripPrefix } from '@polkadot/util';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { ProtocolFees } from '@polymeshassociation/polymesh-sdk/api/client/types';
@@ -9,16 +10,22 @@ import { PolymeshLogger } from '~/logger/polymesh-logger.service';
 import { MiddlewareMetadataModel } from '~/network/models/middleware-metadata.model';
 import { NetworkPropertiesModel } from '~/network/models/network-properties.model';
 import { PolymeshService } from '~/polymesh/polymesh.service';
+import transactionsConfig from '~/transactions/config/transactions.config';
 import { TransactionDto } from '~/transactions/dto/transaction.dto';
 import { SubmitResultModel } from '~/transactions/models/submit-result.model';
 import { getPayloadDecodeFailure, handleSdkError } from '~/transactions/transactions.util';
 
 @Injectable()
 export class NetworkService {
+  private readonly submitWatchTimeout?: number;
+
   constructor(
     private readonly polymeshService: PolymeshService,
-    private readonly logger: PolymeshLogger
+    private readonly logger: PolymeshLogger,
+    @Inject(transactionsConfig.KEY) config: ConfigType<typeof transactionsConfig>
   ) {
+    this.submitWatchTimeout = config.submitWatchTimeout;
+
     this.logger.setContext(NetworkService.name);
   }
 
@@ -56,7 +63,9 @@ export class NetworkService {
     try {
       const result = await this.polymeshService.polymeshApi.network.submitTransaction(
         { ...txPayload, multiSig: null },
-        signature
+        signature,
+        // bounds the wait so a connection that drops after the node accepted the transaction can't hang the request
+        { watchTimeout: this.submitWatchTimeout }
       );
 
       return new SubmitResultModel(result);

@@ -16,6 +16,7 @@ import { PolymeshModule } from '~/polymesh/polymesh.module';
 import { PolymeshService } from '~/polymesh/polymesh.service';
 import { extrinsicWithFees, testValues } from '~/test-utils/consts';
 import { MockPolymesh } from '~/test-utils/mocks';
+import transactionsConfig from '~/transactions/config/transactions.config';
 import { TransactionDto } from '~/transactions/dto/transaction.dto';
 
 jest.mock('@polkadot/util', () => ({
@@ -35,7 +36,11 @@ describe('NetworkService', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       imports: [PolymeshModule],
-      providers: [NetworkService, mockPolymeshLoggerProvider],
+      providers: [
+        NetworkService,
+        mockPolymeshLoggerProvider,
+        { provide: transactionsConfig.KEY, useValue: { submitWatchTimeout: 50000 } },
+      ],
     })
       .overrideProvider(POLYMESH_API)
       .useValue(mockPolymeshApi)
@@ -158,6 +163,11 @@ describe('NetworkService', () => {
       const result = await networkService.submitTransaction(mockBody);
 
       expect(result).toEqual(extrinsicWithFees);
+      expect(mockPolymeshApi.network.submitTransaction).toHaveBeenCalledWith(
+        expect.objectContaining({ multiSig: null }),
+        signature,
+        { watchTimeout: 50000 }
+      );
     });
 
     describe('when the SDK throws', () => {
