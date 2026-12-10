@@ -53,14 +53,14 @@ const toIpv6Groups = (address: string): number[] | undefined => {
     return undefined;
   }
 
-  // rewrite a trailing dotted IPv4 (e.g. `::ffff:1.2.3.4`) as two hex groups
-  const dottedTail = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  if (dottedTail) {
-    const [a, b, c, d] = dottedTail.slice(1).map(Number);
-    text = `${text.slice(0, dottedTail.index)}${((a << 8) | b).toString(16)}:${(
-      (c << 8) |
-      d
-    ).toString(16)}`;
+  // rewrite a trailing dotted IPv4 (e.g. `::ffff:1.2.3.4`) as two hex groups. `isIPv6` has already validated it
+  const tailStart = text.lastIndexOf(':') + 1;
+  const lastGroup = text.slice(tailStart);
+  if (lastGroup.includes('.')) {
+    const [a, b, c, d] = lastGroup.split('.').map(Number);
+    text = `${text.slice(0, tailStart)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(
+      16
+    )}`;
   }
 
   const toGroups = (part: string): number[] =>
