@@ -7,6 +7,11 @@ import { BlockList, isIP, isIPv4, isIPv6, LookupFunction } from 'node:net';
 import { AppValidationError } from '~/common/errors';
 
 /**
+ * Largest webhook response body the server will buffer. Only the status and headers of a webhook response are read
+ */
+export const WEBHOOK_MAX_RESPONSE_BYTES = 64 * 1024;
+
+/**
  * Address ranges a webhook must never resolve to. Covers loopback, private, link-local (incl. cloud metadata
  *   endpoints such as 169.254.169.254), unspecified, CGNAT, multicast and other reserved/non-routable ranges
  *

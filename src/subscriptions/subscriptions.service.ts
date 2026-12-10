@@ -10,6 +10,7 @@ import {
   assertWebhookUrlAllowed,
   createWebhookAgents,
   isWebhookUrlRefusal,
+  WEBHOOK_MAX_RESPONSE_BYTES,
 } from '~/common/utils/webhook-url';
 import { PolymeshLogger } from '~/logger/polymesh-logger.service';
 import { ScheduleService } from '~/schedule/schedule.service';
@@ -207,6 +208,8 @@ export class SubscriptionsService {
             maxRedirects: 0,
             // only the status and headers are read, so keep the untrusted response body away from any decoder
             decompress: false,
+            // and cap how much of it is buffered, so a hostile webhook cannot stream an unbounded body
+            maxContentLength: WEBHOOK_MAX_RESPONSE_BYTES,
             // connect directly so the agents' lookup validates the webhook host itself
             proxy: false,
             ...this.webhookAgents,

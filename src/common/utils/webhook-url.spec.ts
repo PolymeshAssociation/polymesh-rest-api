@@ -15,6 +15,7 @@ import {
   createWebhookLookup,
   isBlockedAddress,
   isWebhookUrlRefusal,
+  WEBHOOK_MAX_RESPONSE_BYTES,
 } from '~/common/utils/webhook-url';
 
 jest.mock('node:dns/promises', () => ({
@@ -203,7 +204,7 @@ describe('webhook-url', () => {
     beforeAll(async () => {
       server = createServer((req, res) => {
         receivedHost = req.headers.host;
-        res.end('ok');
+        res.end(req.url === '/large' ? 'x'.repeat(WEBHOOK_MAX_RESPONSE_BYTES + 1) : 'ok');
       });
       await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
       ({ port } = server.address() as AddressInfo);
@@ -257,6 +258,25 @@ describe('webhook-url', () => {
 
       expect(isWebhookUrlRefusal(error)).toBe(true);
       expect(receivedHost).toBeUndefined();
+    });
+
+    it('should stop buffering a response body larger than the limit', async () => {
+      mockLookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+
+      const config = {
+        proxy: false as const,
+        maxRedirects: 0,
+        maxContentLength: WEBHOOK_MAX_RESPONSE_BYTES,
+        ...createWebhookAgents(true),
+      };
+      const httpService = new HttpService();
+
+      await expect(
+        lastValueFrom(httpService.post(`http://rebind.example.com:${port}/hook`, {}, config))
+      ).resolves.toEqual(expect.objectContaining({ status: 200 }));
+      await expect(
+        lastValueFrom(httpService.post(`http://rebind.example.com:${port}/large`, {}, config))
+      ).rejects.toThrow(/maxContentLength/);
     });
 
     it('should use the validating lookup for https connections', () => {

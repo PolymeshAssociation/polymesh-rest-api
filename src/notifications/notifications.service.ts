@@ -9,6 +9,7 @@ import {
   assertWebhookUrlAllowed,
   createWebhookAgents,
   isWebhookUrlRefusal,
+  WEBHOOK_MAX_RESPONSE_BYTES,
 } from '~/common/utils/webhook-url';
 import { EventsService } from '~/events/events.service';
 import { EventType, GetPayload } from '~/events/types';
@@ -161,6 +162,8 @@ export class NotificationsService {
           maxRedirects: 0,
           // only the status is read, so keep the untrusted response body away from any decoder
           decompress: false,
+          // and cap how much of it is buffered, so a hostile webhook cannot stream an unbounded body
+          maxContentLength: WEBHOOK_MAX_RESPONSE_BYTES,
           // connect directly so the agents' lookup validates the webhook host itself
           proxy: false,
           ...this.webhookAgents,

@@ -37,6 +37,8 @@ jest.mock('~/common/utils/webhook-url', () => ({
   assertWebhookUrlAllowed: mockAssertWebhookUrlAllowed,
   createWebhookAgents: (): typeof mockWebhookAgents => mockWebhookAgents,
   isWebhookUrlRefusal: jest.requireActual('~/common/utils/webhook-url').isWebhookUrlRefusal,
+  WEBHOOK_MAX_RESPONSE_BYTES: jest.requireActual('~/common/utils/webhook-url')
+    .WEBHOOK_MAX_RESPONSE_BYTES,
 }));
 
 describe('NotificationsService', () => {
@@ -214,6 +216,7 @@ describe('NotificationsService', () => {
         expect.anything(),
         expect.objectContaining({
           maxRedirects: 0,
+          maxContentLength: 64 * 1024,
           decompress: false,
           proxy: false,
           ...mockWebhookAgents,
