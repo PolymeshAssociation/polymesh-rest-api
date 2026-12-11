@@ -39,4 +39,11 @@ describe('GetTransactionsDto', () => {
   it('should refuse an asset that is neither a ticker nor an Asset ID', () => {
     return expect(parse({ asset: 'not an asset!' })).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it('should refuse the `account` filter it replaced, naming `signer`', async () => {
+    const error = await parse({ account: '5grwXxx' }).catch(err => err);
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(JSON.stringify(error.getResponse())).toContain('use `signer`');
+  });
 });
