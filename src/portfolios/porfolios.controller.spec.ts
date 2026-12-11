@@ -8,15 +8,16 @@ import { ResultsModel } from '~/common/models/results.model';
 import { mockPolymeshLoggerProvider } from '~/logger/mock-polymesh-logger';
 import { PortfolioDto } from '~/portfolios/dto/portfolio.dto';
 import { SetCustodianDto } from '~/portfolios/dto/set-custodian.dto';
-import { HistoricSettlementModel } from '~/portfolios/models/historic-settlement.model';
+import { HistoricHolderTransactionModel } from '~/portfolios/models/historic-holder-transaction.model';
 import { PortfoliosController } from '~/portfolios/portfolios.controller';
 import { PortfoliosService } from '~/portfolios/portfolios.service';
 import { createPortfolioIdentifierModel, createPortfolioModel } from '~/portfolios/portfolios.util';
 import { processedTxResult, testValues } from '~/test-utils/consts';
 import {
+  createMockHistoricAssetTransaction,
+  createMockHistoricNftTransaction,
   createMockResultSet,
   MockAsset,
-  MockHistoricSettlement,
   MockPortfolio,
 } from '~/test-utils/mocks';
 import { MockPortfoliosService } from '~/test-utils/service-mocks';
@@ -229,21 +230,81 @@ describe('PortfoliosController', () => {
   });
 
   describe('getTransactionHistory', () => {
-    it('should return transaction result model', async () => {
-      const mockHistoricSettlement = new MockHistoricSettlement();
-      const resultSet = createMockResultSet([mockHistoricSettlement]);
-      mockPortfoliosService.getTransactions.mockResolvedValue([mockHistoricSettlement]);
+    it('should return a page of fungible and NFT transactions', async () => {
+      const fungible = createMockHistoricAssetTransaction();
+      const nft = createMockHistoricNftTransaction({
+        instructionId: undefined,
+        extrinsicIndex: null,
+      });
+      mockPortfoliosService.getTransactions.mockResolvedValue({
+        data: [fungible, nft],
+        next: new BigNumber(2),
+        count: new BigNumber(5),
+      });
+      const filters = { size: new BigNumber(2), signer: 'someSigner' };
 
       const result = await controller.getTransactionHistory(
         new PortfolioDto({ id: new BigNumber(1), did }),
-        {}
+        filters
       );
 
-      const settlementModelResult = resultSet.data.map(
-        settlement => new HistoricSettlementModel(settlement as unknown as HistoricSettlementModel)
+      expect(mockPortfoliosService.getTransactions).toHaveBeenCalledWith(
+        did,
+        new BigNumber(1),
+        filters
+      );
+      expect(result).toEqual(
+        new PaginatedResultsModel({
+          results: [
+            new HistoricHolderTransactionModel(fungible),
+            new HistoricHolderTransactionModel(nft),
+          ],
+          total: new BigNumber(5),
+          next: new BigNumber(2),
+        })
       );
 
-      expect(result).toEqual({ results: settlementModelResult });
+      const [fungibleModel, nftModel] = result.results;
+      expect(fungibleModel).toEqual(
+        expect.objectContaining({
+          blockNumber: new BigNumber(1),
+          eventIndex: new BigNumber(2),
+          asset: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3',
+          amount: new BigNumber(100),
+          from: { did, id: undefined },
+          to: { did: '0x02', id: '3' },
+          fromAccount: null,
+          fromIdentity: did,
+          toIdentity: '0x02',
+          extrinsicIndex: '4',
+          instructionId: '5',
+        })
+      );
+      expect(fungibleModel).not.toHaveProperty('nfts');
+      expect(nftModel).toEqual(
+        expect.objectContaining({
+          asset: '76702175-d8cb-e3a5-5a19-734433351e25',
+          nfts: [new BigNumber(1), new BigNumber(2)],
+          extrinsicIndex: null,
+          instructionId: undefined,
+        })
+      );
+      expect(nftModel).not.toHaveProperty('amount');
+    });
+
+    it('should leave out the Portfolios of an issuance and a redemption', () => {
+      const model = new HistoricHolderTransactionModel(
+        createMockHistoricAssetTransaction({
+          from: null,
+          fromIdentity: null,
+          to: null,
+          toIdentity: null,
+        })
+      );
+
+      expect(model).toEqual(
+        expect.objectContaining({ from: null, to: null, fromIdentity: null, toIdentity: null })
+      );
     });
   });
 

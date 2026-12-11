@@ -26,6 +26,26 @@ export function ToBigNumber() {
 }
 
 /**
+ * Query string -> boolean. Reads the raw value, as implicit conversion turns any non-empty string,
+ *   `'false'` included, into `true`. A value other than `'true'` or `'false'` is left for the
+ *   validator to refuse
+ */
+export function ToBoolean() {
+  return applyDecorators(
+    Transform(({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
+      const raw = obj[key];
+      if (raw === 'true') {
+        return true;
+      }
+      if (raw === 'false') {
+        return false;
+      }
+      return raw;
+    })
+  );
+}
+
+/**
  * Entity -> POJO
  */
 export function FromEntity() {

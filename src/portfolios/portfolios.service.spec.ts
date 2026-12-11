@@ -3,9 +3,10 @@ const mockIsPolymeshTransaction = jest.fn();
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
-import { TxTags } from '@polymeshassociation/polymesh-sdk/types';
+import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
+import { ErrorCode, TxTags } from '@polymeshassociation/polymesh-sdk/types';
 
-import { AppValidationError } from '~/common/errors';
+import { AppNotFoundError, AppValidationError } from '~/common/errors';
 import { IdentitiesService } from '~/identities/identities.service';
 import { POLYMESH_API } from '~/polymesh/polymesh.consts';
 import { PolymeshModule } from '~/polymesh/polymesh.module';
@@ -15,8 +16,8 @@ import { SetCustodianDto } from '~/portfolios/dto/set-custodian.dto';
 import { PortfoliosService } from '~/portfolios/portfolios.service';
 import { testValues } from '~/test-utils/consts';
 import {
+  createMockHistoricAssetTransaction,
   createMockResultSet,
-  MockHistoricSettlement,
   MockIdentity,
   MockPolymesh,
   MockPortfolio,
@@ -458,20 +459,77 @@ describe('PortfoliosService', () => {
   });
 
   describe('getTransactions', () => {
-    it('should return the transaction result set', async () => {
-      const mockPortfolio = new MockPortfolio();
+    let mockPortfolio: MockPortfolio;
+    const mockResultSet = createMockResultSet([createMockHistoricAssetTransaction()]);
+
+    beforeEach(() => {
+      mockPortfolio = new MockPortfolio();
       const mockIdentity = new MockIdentity();
-      const mockHistoricSettlement = new MockHistoricSettlement();
-
-      const mockResultSet = createMockResultSet([mockHistoricSettlement]);
-
       mockIdentitiesService.findOne.mockResolvedValue(mockIdentity);
       mockIdentity.portfolios.getPortfolio.mockResolvedValue(mockPortfolio);
       mockPortfolio.getTransactionHistory.mockResolvedValue(mockResultSet);
+    });
 
-      const result = await service.getTransactions(did, mockPortfolio.id);
+    it('should return the transaction result set, reading from the start by default', async () => {
+      const result = await service.getTransactions(did, mockPortfolio.id, {
+        size: new BigNumber(10),
+      });
 
       expect(result).toEqual(mockResultSet);
+      expect(mockPortfolio.getTransactionHistory).toHaveBeenCalledWith({
+        size: new BigNumber(10),
+        start: new BigNumber(0),
+        signer: undefined,
+        nonFungible: undefined,
+        isInternalTransfer: undefined,
+        hasInstruction: undefined,
+      });
+    });
+
+    it('should pass the filters, reading a ticker as one', async () => {
+      await service.getTransactions(did, mockPortfolio.id, {
+        size: new BigNumber(5),
+        start: '10',
+        signer: 'someSigner',
+        asset: 'TICKER',
+        nonFungible: false,
+        isInternalTransfer: true,
+        hasInstruction: false,
+      });
+
+      expect(mockPortfolio.getTransactionHistory).toHaveBeenCalledWith({
+        size: new BigNumber(5),
+        start: new BigNumber(10),
+        signer: 'someSigner',
+        ticker: 'TICKER',
+        nonFungible: false,
+        isInternalTransfer: true,
+        hasInstruction: false,
+      });
+    });
+
+    it.each([
+      ['a UUID', '3616b82e-8e10-80ae-dc95-2ea28b9db8b3'],
+      ['a hex UUID', '0x3616b82e8e1080aedc952ea28b9db8b3'],
+    ])('should pass an Asset ID given as %s as a UUID', async (_, asset) => {
+      await service.getTransactions(did, mockPortfolio.id, { size: new BigNumber(10), asset });
+
+      expect(mockPortfolio.getTransactionHistory).toHaveBeenCalledWith(
+        expect.objectContaining({ assetId: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3' })
+      );
+      expect(mockPortfolio.getTransactionHistory).toHaveBeenCalledWith(
+        expect.not.objectContaining({ ticker: expect.anything() })
+      );
+    });
+
+    it('should map an SDK error', () => {
+      mockPortfolio.getTransactionHistory.mockRejectedValue(
+        new PolymeshError({ code: ErrorCode.DataUnavailable, message: 'no middleware' })
+      );
+
+      return expect(
+        service.getTransactions(did, mockPortfolio.id, { size: new BigNumber(10) })
+      ).rejects.toThrow(AppNotFoundError);
     });
   });
 

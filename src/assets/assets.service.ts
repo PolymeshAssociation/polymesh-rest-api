@@ -312,9 +312,15 @@ export class AssetsService {
     });
   }
 
-  public async getOperationHistory(assetInput: string): Promise<HistoricAgentOperation[]> {
+  public async getOperationHistory(
+    assetInput: string,
+    size: BigNumber,
+    start?: BigNumber
+  ): Promise<ResultSet<HistoricAgentOperation>> {
     const asset = await this.findFungible(assetInput);
-    return asset.getOperationHistory();
+    return asset.getOperationHistory({ size, start }).catch(error => {
+      throw handleSdkError(error);
+    });
   }
 
   public async getRequiredMediators(assetInput: string): Promise<Identity[]> {
