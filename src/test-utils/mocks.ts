@@ -4,16 +4,15 @@ import { createMock, DeepMocked, PartialFuncReturn } from '@golevelup/ts-jest';
 import { ValueProvider } from '@nestjs/common';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import {
-  Account,
   AuthorizationType,
-  HistoricSettlement,
+  EventIdEnum,
+  HistoricAssetTransaction,
+  HistoricNftTransaction,
   MetadataEntry,
   MetadataType,
   MultiSig,
   MultiSigProposal,
   ResultSet,
-  SettlementLeg,
-  SettlementResultEnum,
   Subsidy,
   TransactionStatus,
   TrustedClaimIssuer,
@@ -434,26 +433,55 @@ export class MockTransaction {
   public run = jest.fn();
 }
 
-export class MockHistoricSettlement {
-  constructor(
-    readonly settlement?: {
-      blockNumber?: BigNumber;
-      blockHash?: string;
-      accounts?: Account[];
-      legs?: SettlementLeg[];
-    }
-  ) {
-    const defaultValue: HistoricSettlement = {
-      blockNumber: new BigNumber(1),
-      blockHash: '0x1',
-      status: SettlementResultEnum.Executed,
-      accounts: [],
-      legs: [],
-    };
+const mockHolderPortfolio = (portfolioDid: string, id?: BigNumber): unknown => ({
+  owner: { did: portfolioDid },
+  id,
+  toHuman: jest.fn().mockReturnValue({ did: portfolioDid, id: id?.toString() }),
+});
 
-    Object.assign(this, { ...defaultValue, ...settlement });
-  }
-}
+const baseHolderTransaction = {
+  blockNumber: new BigNumber(1),
+  blockHash: '0x1',
+  blockDate: new Date('2026-01-01T00:00:00.000Z'),
+  eventIndex: new BigNumber(2),
+  event: EventIdEnum.Transfer,
+  assetTicker: 'TICKER',
+  assetName: 'Some Asset',
+  from: mockHolderPortfolio(did),
+  fromPortfolioName: null,
+  fromAccount: null,
+  fromIdentity: { did },
+  to: mockHolderPortfolio('0x02', new BigNumber(3)),
+  toPortfolioName: 'Trading',
+  toAccount: null,
+  toIdentity: { did: '0x02' },
+  isInternalTransfer: false,
+  memo: undefined,
+  extrinsicIndex: new BigNumber(4),
+  fundingRound: undefined,
+  instructionId: new BigNumber(5),
+  instructionMemo: 'memo',
+};
+
+export const createMockHistoricAssetTransaction = (
+  partial: Partial<Record<keyof HistoricAssetTransaction, unknown>> = {}
+): HistoricAssetTransaction =>
+  ({
+    ...baseHolderTransaction,
+    asset: { id: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3' },
+    amount: new BigNumber(100),
+    ...partial,
+  } as unknown as HistoricAssetTransaction);
+
+export const createMockHistoricNftTransaction = (
+  partial: Partial<Record<keyof HistoricNftTransaction, unknown>> = {}
+): HistoricNftTransaction =>
+  ({
+    ...baseHolderTransaction,
+    asset: { id: '76702175-d8cb-e3a5-5a19-734433351e25' },
+    nfts: [{ id: new BigNumber(1) }, { id: new BigNumber(2) }],
+    ...partial,
+  } as unknown as HistoricNftTransaction);
 
 class MockPolymeshTransactionBase {
   blockHash?: string;
