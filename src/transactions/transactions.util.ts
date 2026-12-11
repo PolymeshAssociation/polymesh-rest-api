@@ -1,4 +1,5 @@
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
+import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
 import {
   ErrorCode,
   Fees,
@@ -16,6 +17,7 @@ import {
   isPolymeshTransaction,
   isPolymeshTransactionBatch,
 } from '@polymeshassociation/polymesh-sdk/utils';
+import { pickBy } from 'lodash';
 
 import { TransactionOptionsDto } from '~/common/dto/transaction-options.dto';
 import {
@@ -224,7 +226,7 @@ export function handleSdkError(err: unknown): AppError {
       throw new AppValidationError(message);
     }
 
-    if (code === ErrorCode.UnexpectedError && isNodeRejection(err)) {
+    if (isNodeRejection(err)) {
       // the SDK wraps the node's refusal of a submitted transaction, keeping its message
       return new AppUnprocessableError(message);
     }
@@ -241,8 +243,8 @@ export function handleSdkError(err: unknown): AppError {
       case ErrorCode.TransactionAborted:
         return new AppUnprocessableError(message);
       case ErrorCode.TransactionTimeout:
-        // a timeout doesn't cancel the transaction, so the client needs the SDK message to avoid submitting it twice
-        return new AppUnprocessableError(message);
+        // a timeout doesn't cancel the transaction, so the client needs to know how to check it before submitting again
+        return toTimeoutError(err);
       case ErrorCode.DataUnavailable:
         return new AppNotFoundError(message, '');
       case ErrorCode.NotAuthorized:
@@ -280,16 +282,70 @@ export function handleSdkError(err: unknown): AppError {
 const NODE_REJECTION_CODES = new Set([1010, 1011, 1012, 1013, 1014]);
 
 /**
+ * Whether `code` is one of the {@link NODE_REJECTION_CODES}
+ */
+function isRejectionCode(code: unknown): boolean {
+  return typeof code === 'number' && NODE_REJECTION_CODES.has(code);
+}
+
+/**
  * Whether the error reports that the node refused a submitted transaction because of the client's input
  *
- * @note the SDK wraps the polkadot-js `RpcError` in a `PolymeshError` (`UnexpectedError`) that keeps its message, so
- *   this goes by the `<code>: <reason>` message the node sends rather than by the error's own `code`. Connectivity and
- *   other node failures use different codes and are not matched
+ * @note the SDK wraps the node's error in a `PolymeshError` (`UnexpectedError`) with the RPC code in `data.rpcCode`. A
+ *   raw polkadot-js `RpcError` has it in `code`, and its message starts with `<code>: `, which is read when `code` is
+ *   missing. Connectivity and other node failures use different codes and are not matched
  */
-function isNodeRejection(err: Error): boolean {
-  const code = /^(\d+): /.exec(err.message)?.[1];
+export function isNodeRejection(err: unknown): boolean {
+  if (isPolymeshError(err)) {
+    return err.code === ErrorCode.UnexpectedError && isRejectionCode(err.data?.rpcCode);
+  }
 
-  return code !== undefined && NODE_REJECTION_CODES.has(Number(code));
+  if (!(err instanceof Error)) {
+    return false;
+  }
+
+  const { code } = err as { code?: unknown };
+  if (code !== undefined) {
+    return isRejectionCode(code);
+  }
+
+  return isRejectionCode(Number(/^(\d+): /.exec(err.message)?.[1]));
+}
+
+/**
+ * The end of the SDK's timeout message, which names an SDK method the REST API does not offer
+ */
+const SDK_TRACKING_HINT = /\s*—\s*it can be tracked by hash with `network\.watchTransaction`\.?$/;
+
+/**
+ * Convert a timeout into a 422 that tells the client how to find out whether the transaction was included
+ *
+ * @note the SDK gives the hash, and the block tracking started from, in `data` when a submitted transaction times out.
+ *   Without a hash, the timeout keeps the SDK message
+ */
+function toTimeoutError({ message, data }: PolymeshError): AppUnprocessableError {
+  const transactionHash = data?.transactionHash;
+
+  if (typeof transactionHash !== 'string') {
+    return new AppUnprocessableError(message);
+  }
+
+  const { startingBlock, blockHash } = data ?? {};
+
+  return new AppUnprocessableError(
+    `${message.replace(
+      SDK_TRACKING_HINT,
+      ''
+    )}. Look it up with GET /transactions/${transactionHash}/details before submitting it again. A 404 there means it has not been found in a finalized block yet`,
+    pickBy(
+      {
+        transactionHash,
+        startingBlock: startingBlock instanceof BigNumber ? startingBlock.toString() : undefined,
+        blockHash: typeof blockHash === 'string' ? blockHash : undefined,
+      },
+      value => value !== undefined
+    )
+  );
 }
 
 /**

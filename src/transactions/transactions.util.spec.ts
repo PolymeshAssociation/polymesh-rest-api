@@ -2,6 +2,7 @@
 const mockIsPolymeshError = jest.fn();
 
 import { createMock } from '@golevelup/ts-jest';
+import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
 import { ErrorCode, MultiSig } from '@polymeshassociation/polymesh-sdk/types';
 import { when } from 'jest-when';
@@ -284,15 +285,61 @@ describe('handleSdkError', () => {
   });
 });
 
-describe('handleSdkError messages', () => {
-  it('should keep the SDK message for a timeout so the client knows the transaction may still land', () => {
+describe('handleSdkError timeouts', () => {
+  const watchMessage =
+    'The transaction was broadcast but was not found in a finalized block within the allotted time. It has not been cancelled and may still be included — it can be tracked by hash with `network.watchTransaction`';
+
+  it('should give the hash and the REST route to check it with, in place of the SDK method', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.TransactionTimeout,
+      message: watchMessage,
+      data: {
+        transactionHash: '0x01',
+        startingBlock: new BigNumber(100),
+        blockHash: '0x02',
+        watchTimeout: 5000,
+      },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    const error = handleSdkError(inputError) as AppUnprocessableError;
+
+    expect(error).toBeInstanceOf(AppUnprocessableError);
+    expect(error.message).toContain('may still be included');
+    expect(error.message).toContain('GET /transactions/0x01/details');
+    expect(error.message).not.toContain('watchTransaction');
+    expect(error.data).toEqual({
+      transactionHash: '0x01',
+      startingBlock: '100',
+      blockHash: '0x02',
+    });
+  });
+
+  it('should leave out what the SDK did not give', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.TransactionTimeout,
+      message: 'The transaction was not broadcast within the allotted time',
+      data: { transactionHash: '0x01', broadcastTimeout: 1000 },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    const error = handleSdkError(inputError) as AppUnprocessableError;
+
+    expect(error.message).toContain('not broadcast within the allotted time');
+    expect(error.data).toEqual({ transactionHash: '0x01' });
+  });
+
+  it('should keep the SDK message for a timeout without a hash', () => {
     const inputError = new PolymeshError({
       code: ErrorCode.TransactionTimeout,
       message: 'not cancelled and may still be included',
     });
     when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
 
-    expect(handleSdkError(inputError).message).toContain('not cancelled and may still be included');
+    const error = handleSdkError(inputError) as AppUnprocessableError;
+
+    expect(error.message).toContain('not cancelled and may still be included');
+    expect(error.data).toBeUndefined();
   });
 });
 
@@ -309,7 +356,13 @@ describe('handleSdkError node rejections', () => {
   describe.each([
     [
       'a PolymeshError the SDK wrapped it in',
-      (message: string) => new PolymeshError({ code: ErrorCode.UnexpectedError, message }),
+      (message: string): Error =>
+        new PolymeshError({
+          code: ErrorCode.UnexpectedError,
+          message,
+          // the SDK keeps the RPC code of the node's error, and none for a connectivity error
+          data: { rpcCode: Number(message.split(':')[0]) || undefined },
+        }),
       true,
     ],
     ['a raw RpcError', (message: string) => new Error(message), false],
@@ -337,10 +390,32 @@ describe('handleSdkError node rejections', () => {
     });
   });
 
+  it('should go by the RPC code, not the message, of a wrapped error', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.UnexpectedError,
+      message: '1010: Invalid Transaction',
+      data: { rpcCode: -32603 },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(handleSdkError(inputError)).toBeInstanceOf(AppInternalError);
+  });
+
+  it('should go by the code of a raw RpcError when it has one', () => {
+    const refusal = Object.assign(new Error('Invalid Transaction'), { code: 1010 });
+    const other = Object.assign(new Error('1010: not this one'), { code: 'ECONNRESET' });
+    when(mockIsPolymeshError).calledWith(refusal).mockReturnValue(false);
+    when(mockIsPolymeshError).calledWith(other).mockReturnValue(false);
+
+    expect(handleSdkError(refusal)).toBeInstanceOf(AppUnprocessableError);
+    expect(handleSdkError(other)).toBeInstanceOf(AppInternalError);
+  });
+
   it('should not treat a different PolymeshError code as a node rejection', () => {
     const inputError = new PolymeshError({
       code: ErrorCode.General,
       message: '1010: not from the node',
+      data: { rpcCode: 1010 },
     });
     when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
 
