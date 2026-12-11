@@ -315,7 +315,7 @@ export function isNodeRejection(err: unknown): boolean {
 /**
  * The end of the SDK's timeout message, which names an SDK method the REST API does not offer
  */
-const SDK_TRACKING_HINT = /\s*—\s*it can be tracked by hash with `network\.watchTransaction`\.?$/;
+const SDK_TRACKING_HINT = ' — it can be tracked by hash with `network.watchTransaction`';
 
 /**
  * Convert a timeout into a 422 that tells the client how to find out whether the transaction was included
