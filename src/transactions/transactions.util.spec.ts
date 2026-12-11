@@ -17,6 +17,7 @@ import {
 import { Class, ProcessMode } from '~/common/types';
 import { MockPolymeshTransaction, MockVenue } from '~/test-utils/mocks';
 import {
+  getPayloadDecodeFailure,
   handleSdkError,
   MultiSigProposalResult,
   prepareProcedure,
@@ -228,6 +229,24 @@ const testCases = [
     isPolymeshError: true,
   },
   {
+    inputError: new PolymeshError({ code: ErrorCode.TransactionReverted, message: '' }),
+    expectedError: AppUnprocessableError,
+    description: 'TransactionReverted error',
+    isPolymeshError: true,
+  },
+  {
+    inputError: new PolymeshError({ code: ErrorCode.TransactionAborted, message: '' }),
+    expectedError: AppUnprocessableError,
+    description: 'TransactionAborted error',
+    isPolymeshError: true,
+  },
+  {
+    inputError: new PolymeshError({ code: ErrorCode.TransactionTimeout, message: '' }),
+    expectedError: AppUnprocessableError,
+    description: 'TransactionTimeout error',
+    isPolymeshError: true,
+  },
+  {
     inputError: new PolymeshError({ code: ErrorCode.FatalError, message: '' }),
     expectedError: AppInternalError,
     description: 'Unknown PolymeshError code',
@@ -262,5 +281,92 @@ describe('handleSdkError', () => {
 
       expect(error).toBeInstanceOf(expectedError);
     });
+  });
+});
+
+describe('handleSdkError messages', () => {
+  it('should keep the SDK message for a timeout so the client knows the transaction may still land', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.TransactionTimeout,
+      message: 'not cancelled and may still be included',
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(handleSdkError(inputError).message).toContain('not cancelled and may still be included');
+  });
+});
+
+describe('getPayloadDecodeFailure', () => {
+  it('should return the type and the underlying cause from an UnexpectedError that carries them', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.UnexpectedError,
+      message: 'Could not create internal Polymesh type',
+      data: { type: 'Extrinsic', error: new Error('Invalid decoded address length') },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(getPayloadDecodeFailure(inputError)).toEqual({
+      type: 'Extrinsic',
+      detail: 'Invalid decoded address length',
+    });
+  });
+
+  it('should fall back to the error message when the UnexpectedError has no underlying cause', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.UnexpectedError,
+      message: 'wrapped',
+      data: { type: 'Call' },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(getPayloadDecodeFailure(inputError)).toEqual({ type: 'Call', detail: 'wrapped' });
+  });
+
+  it('should return undefined for an UnexpectedError without a type', () => {
+    const inputError = new PolymeshError({ code: ErrorCode.UnexpectedError, message: '' });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(getPayloadDecodeFailure(inputError)).toBeUndefined();
+  });
+
+  it('should return undefined for other PolymeshError codes', () => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.ValidationError,
+      message: '',
+      data: { type: 'Extrinsic' },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(getPayloadDecodeFailure(inputError)).toBeUndefined();
+  });
+
+  it('should return undefined for a type that is not decoded from the client payload', () => {
+    const wrapped = new PolymeshError({
+      code: ErrorCode.UnexpectedError,
+      message: '',
+      data: { type: 'Hash' },
+    });
+    const raw = new Error('createType(EventRecord):: could not decode');
+    when(mockIsPolymeshError).calledWith(wrapped).mockReturnValue(true);
+    when(mockIsPolymeshError).calledWith(raw).mockReturnValue(false);
+
+    expect(getPayloadDecodeFailure(wrapped)).toBeUndefined();
+    expect(getPayloadDecodeFailure(raw)).toBeUndefined();
+  });
+
+  it('should return the type and message of a raw polkadot createType error', () => {
+    const message = 'createType(Address):: Decoding x: Invalid decoded address length';
+    const inputError = new Error(message);
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(false);
+
+    expect(getPayloadDecodeFailure(inputError)).toEqual({ type: 'Address', detail: message });
+  });
+
+  it('should return undefined for any other error', () => {
+    const inputError = new Error('1010: Invalid Transaction');
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(false);
+
+    expect(getPayloadDecodeFailure(inputError)).toBeUndefined();
+    expect(getPayloadDecodeFailure('nope')).toBeUndefined();
   });
 });

@@ -232,6 +232,11 @@ export function handleSdkError(err: unknown): AppError {
       case ErrorCode.InsufficientBalance:
       case ErrorCode.UnmetPrerequisite:
       case ErrorCode.LimitExceeded:
+      case ErrorCode.TransactionReverted:
+      case ErrorCode.TransactionAborted:
+        return new AppUnprocessableError(message);
+      case ErrorCode.TransactionTimeout:
+        // a timeout doesn't cancel the transaction, so the client needs the SDK message to avoid submitting it twice
         return new AppUnprocessableError(message);
       case ErrorCode.DataUnavailable:
         return new AppNotFoundError(message, '');
@@ -251,4 +256,48 @@ export function handleSdkError(err: unknown): AppError {
   }
 
   return new AppInternalError('An unexpected error occurred');
+}
+
+/**
+ * The types a client supplied payload is decoded into before the transaction is broadcast
+ *
+ * @note errors for any other type are not attributed to the client, e.g. decoding block data while waiting for finalization
+ */
+const PAYLOAD_DECODE_TYPES = new Set(['Extrinsic', 'Call', 'Address', 'ExtrinsicSignature']);
+
+export type PayloadDecodeFailure = {
+  type: string;
+  /**
+   * The underlying polkadot-js message. Never includes the payload itself
+   */
+  detail: string;
+};
+
+/**
+ * Returns what failed to SCALE-decode if the error was raised while decoding a client supplied payload
+ *
+ * @note depending on the code path the SDK either wraps these in an `UnexpectedError` that carries the `type` and the
+ *   original `error`, or lets the raw polkadot-js `createType(<type>)::...` error through
+ */
+export function getPayloadDecodeFailure(err: unknown): PayloadDecodeFailure | undefined {
+  let type: string | undefined;
+  let detail: string | undefined;
+
+  if (isPolymeshError(err)) {
+    const data = err.data as { type?: unknown; error?: unknown } | undefined;
+
+    if (err.code === ErrorCode.UnexpectedError && typeof data?.type === 'string') {
+      type = data.type;
+      detail = data.error instanceof Error ? data.error.message : err.message;
+    }
+  } else if (err instanceof Error) {
+    type = /^createType\(([^)]+)\)/.exec(err.message)?.[1];
+    detail = err.message;
+  }
+
+  if (!type || !detail || !PAYLOAD_DECODE_TYPES.has(type)) {
+    return undefined;
+  }
+
+  return { type, detail };
 }

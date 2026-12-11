@@ -4,15 +4,23 @@ import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { ProtocolFees } from '@polymeshassociation/polymesh-sdk/api/client/types';
 import { Account, ExtrinsicDataWithFees, TxTag } from '@polymeshassociation/polymesh-sdk/types';
 
+import { AppValidationError } from '~/common/errors';
+import { PolymeshLogger } from '~/logger/polymesh-logger.service';
 import { MiddlewareMetadataModel } from '~/network/models/middleware-metadata.model';
 import { NetworkPropertiesModel } from '~/network/models/network-properties.model';
 import { PolymeshService } from '~/polymesh/polymesh.service';
 import { TransactionDto } from '~/transactions/dto/transaction.dto';
 import { SubmitResultModel } from '~/transactions/models/submit-result.model';
+import { getPayloadDecodeFailure, handleSdkError } from '~/transactions/transactions.util';
 
 @Injectable()
 export class NetworkService {
-  constructor(private readonly polymeshService: PolymeshService) {}
+  constructor(
+    private readonly polymeshService: PolymeshService,
+    private readonly logger: PolymeshLogger
+  ) {
+    this.logger.setContext(NetworkService.name);
+  }
 
   public async getNetworkProperties(): Promise<NetworkPropertiesModel> {
     return this.polymeshService.polymeshApi.network.getNetworkProperties();
@@ -45,12 +53,28 @@ export class NetworkService {
   public async submitTransaction(transaction: TransactionDto): Promise<SubmitResultModel> {
     const { signature, ...txPayload } = transaction;
 
-    const result = await this.polymeshService.polymeshApi.network.submitTransaction(
-      { ...txPayload, multiSig: null },
-      signature
-    );
+    try {
+      const result = await this.polymeshService.polymeshApi.network.submitTransaction(
+        { ...txPayload, multiSig: null },
+        signature
+      );
 
-    return new SubmitResultModel(result);
+      return new SubmitResultModel(result);
+    } catch (error) {
+      const decodeFailure = getPayloadDecodeFailure(error);
+      if (decodeFailure) {
+        const { type, detail } = decodeFailure;
+
+        // the detail can echo client input, so keep it on one line
+        this.logger.warn(
+          `failed to decode submitted transaction as ${type}: ${detail.replace(/\s+/g, ' ')}`
+        );
+
+        throw new AppValidationError(`The transaction payload could not be decoded as ${type}`);
+      }
+
+      throw handleSdkError(error);
+    }
   }
 
   public async getMiddlewareMetadata(): Promise<MiddlewareMetadataModel | null> {
