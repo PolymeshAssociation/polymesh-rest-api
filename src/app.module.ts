@@ -67,6 +67,7 @@ import { UsersModule } from '~/users/users.module';
           return 'defaultSecret';
         }),
         WEBHOOK_ALLOW_PRIVATE_ADDRESSES: Joi.bool().default(false),
+        TRANSACTIONS_SUBMIT_WATCH_TIMEOUT: Joi.number().integer().positive().allow(''),
         LOCAL_SIGNERS: Joi.string().allow(''),
         LOCAL_MNEMONICS: Joi.string().allow(''),
         VAULT_TOKEN: Joi.string().allow(''),

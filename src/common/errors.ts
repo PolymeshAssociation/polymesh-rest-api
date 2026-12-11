@@ -10,6 +10,11 @@ export enum AppErrorCode {
 
 export abstract class AppError extends Error {
   public readonly code: AppErrorCode;
+
+  /**
+   * Fields the client needs to act on the error, added to the body of a 4xx response next to the message
+   */
+  public readonly data?: Record<string, unknown>;
 }
 
 export class AppNotFoundError extends AppError {
@@ -56,8 +61,11 @@ export class AppUnauthorizedError extends AppError {
 export class AppUnprocessableError extends AppError {
   public readonly code = AppErrorCode.Unprocessable;
 
-  constructor(message: string) {
+  public readonly data?: Record<string, unknown>;
+
+  constructor(message: string, data?: Record<string, unknown>) {
     super(`Unprocessable: ${message}`);
+    this.data = data;
   }
 }
 

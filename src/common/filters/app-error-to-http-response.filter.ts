@@ -14,7 +14,7 @@ export class AppErrorToHttpResponseFilter implements ExceptionFilter {
   /**
    * @note implementation adapted from: https://docs.nestjs.com/exception-filters#catch-everything
    */
-  catch({ code, message }: AppError, host: ArgumentsHost): void {
+  catch({ code, message, data }: AppError, host: ArgumentsHost): void {
     // In certain situations `httpAdapter` might not be available in the
     // constructor method, thus we should resolve it here.
     const { httpAdapter } = this.httpAdapterHost;
@@ -25,7 +25,9 @@ export class AppErrorToHttpResponseFilter implements ExceptionFilter {
       message = 'Internal Server Error';
     }
 
+    // a 5xx says nothing beyond its status, so only a client error carries the data
     const responseBody = {
+      ...(statusCode < 500 && data),
       statusCode,
       message,
     };

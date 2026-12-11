@@ -2,7 +2,9 @@
 
 import { ApiProperty } from '@nestjs/swagger';
 import { TransactionPayload } from '@polymeshassociation/polymesh-sdk/types';
-import { IsString } from 'class-validator';
+import { IsString, Matches } from 'class-validator';
+
+import { SIGNATURE_FORMAT_MESSAGE, SIGNATURE_REGEX } from '~/transactions/dto/transaction.dto';
 
 export class OfflineSignatureModel {
   @ApiProperty({
@@ -15,6 +17,7 @@ export class OfflineSignatureModel {
     description: 'The signature for the transaction',
   })
   @IsString()
+  @Matches(SIGNATURE_REGEX, { message: SIGNATURE_FORMAT_MESSAGE })
   readonly signature: string;
 
   @ApiProperty({

@@ -65,6 +65,30 @@ describe('AppErrorToHttpResponseFilter', () => {
     return expect(mockReplyFn).toHaveBeenCalledWith({}, ...expected);
   });
 
+  it('should add the data of a client error to the response body', () => {
+    const error = new AppUnprocessableError('timed out', { transactionHash: '0x01' });
+
+    errorToHttpResponseFilter.catch(error, mockHost);
+
+    expect(mockReplyFn).toHaveBeenCalledWith(
+      {},
+      { transactionHash: '0x01', statusCode: 422, message: error.message },
+      HttpStatus.UNPROCESSABLE_ENTITY
+    );
+  });
+
+  it('should leave the data out of a server error', () => {
+    const error = Object.assign(new AppInternalError('boom'), { data: { secret: 'x' } });
+
+    errorToHttpResponseFilter.catch(error, mockHost);
+
+    expect(mockReplyFn).toHaveBeenCalledWith(
+      {},
+      { statusCode: 500, message: 'Internal Server Error' },
+      HttpStatus.INTERNAL_SERVER_ERROR
+    );
+  });
+
   it('should throw if an unknown Error is encountered', () => {
     const unknownError = new Error('unknown error') as AppError;
     return expect(() => errorToHttpResponseFilter.catch(unknownError, mockHost)).toThrow();
