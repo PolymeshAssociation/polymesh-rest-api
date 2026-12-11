@@ -2,7 +2,8 @@ import { createMock, DeepMocked } from '@golevelup/ts-jest';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ISubmittableResult } from '@polkadot/types/types';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
-import { TransactionPayload } from '@polymeshassociation/polymesh-sdk/types';
+import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
+import { ErrorCode, TransactionPayload } from '@polymeshassociation/polymesh-sdk/types';
 import { when } from 'jest-when';
 
 import { AddressName } from '~/common/utils/amqp';
@@ -128,23 +129,84 @@ describe('OfflineSubmitterService', () => {
       );
     });
 
-    it('should mark the transaction failed and not publish a finalization if the node refuses it', async () => {
-      when(mockRepo.createTx).mockResolvedValue(offlineModel);
-      mockMessageService.sendMessage.mockClear();
+    describe('when the submission fails', () => {
+      const failWith = (error: unknown): void => {
+        when(mockRepo.createTx).mockResolvedValue(offlineModel);
+        mockRepo.updateTx.mockClear();
+        mockMessageService.sendMessage.mockClear();
 
-      const networkMock = createMock<typeof mockPolymeshService.polymeshApi.network>();
-      networkMock.submitTransaction.mockRejectedValue(
-        new Error('1010: Invalid Transaction: Transaction has a bad signature')
+        const networkMock = createMock<typeof mockPolymeshService.polymeshApi.network>();
+        networkMock.submitTransaction.mockRejectedValue(error);
+        mockPolymeshService.polymeshApi.network = networkMock;
+      };
+
+      it.each([
+        [
+          'the node refuses it, as wrapped by the SDK',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: '1010: Invalid Transaction: Transaction has a bad signature',
+            data: { rpcCode: 1010 },
+          }),
+          OfflineTxStatus.Failed,
+        ],
+        [
+          'the node refuses it, as a raw RpcError',
+          new Error('1010: Invalid Transaction: Transaction has a bad signature'),
+          OfflineTxStatus.Failed,
+        ],
+        [
+          'it reverts on chain',
+          new PolymeshError({
+            code: ErrorCode.TransactionReverted,
+            message: 'balances.Insufficient',
+          }),
+          OfflineTxStatus.Reverted,
+        ],
+      ])(
+        'should mark it %s with its status and not publish a finalization',
+        async (_, error, status) => {
+          failWith(error);
+
+          await expect(service.submit(signatureModel)).resolves.toBeUndefined();
+
+          expect(mockRepo.updateTx).toHaveBeenCalledWith(
+            'someId',
+            expect.objectContaining({ id: 'someId', status })
+          );
+          expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+        }
       );
-      mockPolymeshService.polymeshApi.network = networkMock;
 
-      await expect(service.submit(signatureModel)).resolves.toBeUndefined();
+      it.each([
+        [
+          'a connection drop the SDK wraps',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: 'The WebSocket connection was closed',
+            data: { rpcCode: undefined },
+          }),
+        ],
+        [
+          'a timeout',
+          new PolymeshError({
+            code: ErrorCode.TransactionTimeout,
+            message: 'not found in a finalized block',
+            data: { transactionHash: '0x03' },
+          }),
+        ],
+        [
+          'a raw connection error',
+          Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }),
+        ],
+      ])('should leave the transaction as it was and rethrow on %s', async (_, error) => {
+        failWith(error);
 
-      expect(mockRepo.updateTx).toHaveBeenCalledWith(
-        'someId',
-        expect.objectContaining({ id: 'someId', status: OfflineTxStatus.Failed })
-      );
-      expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+        await expect(service.submit(signatureModel)).rejects.toBe(error);
+
+        expect(mockRepo.updateTx).not.toHaveBeenCalled();
+        expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+      });
     });
   });
 });

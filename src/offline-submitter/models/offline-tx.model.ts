@@ -11,6 +11,10 @@ export enum OfflineTxStatus {
    * The node refused the transaction, so it was never included in a block
    */
   Failed = 'Failed',
+  /**
+   * The transaction was included in a block, and paid its fees, but failed on chain
+   */
+  Reverted = 'Reverted',
 }
 
 export class OfflineTxModel {

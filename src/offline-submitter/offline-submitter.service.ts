@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { ErrorCode } from '@polymeshassociation/polymesh-sdk/types';
+import { isPolymeshError } from '@polymeshassociation/polymesh-sdk/utils';
 
 import { AddressName, QueueName } from '~/common/utils/amqp';
 import { PolymeshLogger } from '~/logger/polymesh-logger.service';
@@ -7,6 +9,7 @@ import { OfflineSignatureModel } from '~/offline-signer/models/offline-signature
 import { OfflineTxModel, OfflineTxStatus } from '~/offline-submitter/models/offline-tx.model';
 import { OfflineTxRepo } from '~/offline-submitter/repos/offline-tx.repo';
 import { PolymeshService } from '~/polymesh/polymesh.service';
+import { isNodeRejection } from '~/transactions/transactions.util';
 
 /**
  * Forwards a transaction payload and signature to the chain
@@ -58,13 +61,19 @@ export class OfflineSubmitterService {
         signature
       );
     } catch (error) {
-      // the node refused the transaction (e.g. bad signature, stale nonce), so it will never finalize
-      this.logger.error(
-        `transaction failed: ${id} - ${(error as Error)?.message}`,
-        (error as Error)?.stack
-      );
+      const status = getTerminalStatus(error);
+      const { message, stack } = (error ?? {}) as Error;
 
-      transaction.status = OfflineTxStatus.Failed;
+      if (!status) {
+        // e.g. a dropped connection: whether the transaction was sent is unknown, so the message is rejected as before
+        this.logger.error(`transaction submission failed: ${id} - ${message}`, stack);
+
+        throw error;
+      }
+
+      this.logger.error(`transaction ${status.toLowerCase()}: ${id} - ${message}`, stack);
+
+      transaction.status = status;
       await this.updateTransaction(transaction);
 
       return;
@@ -94,4 +103,22 @@ export class OfflineSubmitterService {
     await this.offlineTxRepo.updateTx(tx.id, tx);
     this.logger.debug(`transaction updated: ${tx.id} - ${tx.status}`);
   }
+}
+
+/**
+ * The status of a transaction whose submission failed in a way that retrying cannot change, if it did
+ *
+ * - the node refused it (e.g. a bad signature or a stale nonce), so it was never included in a block
+ * - it was included in a block but failed on chain. The SDK does not give its hash or block for this
+ */
+function getTerminalStatus(error: unknown): OfflineTxStatus | undefined {
+  if (isNodeRejection(error)) {
+    return OfflineTxStatus.Failed;
+  }
+
+  if (isPolymeshError(error) && error.code === ErrorCode.TransactionReverted) {
+    return OfflineTxStatus.Reverted;
+  }
+
+  return undefined;
 }
