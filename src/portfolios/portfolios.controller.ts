@@ -43,7 +43,7 @@ import { PortfolioDto } from '~/portfolios/dto/portfolio.dto';
 import { PreApproveAssetDto } from '~/portfolios/dto/pre-approve-asset.dto';
 import { SetCustodianDto } from '~/portfolios/dto/set-custodian.dto';
 import { CreatedPortfolioModel } from '~/portfolios/models/created-portfolio.model';
-import { HistoricSettlementModel } from '~/portfolios/models/historic-settlement.model';
+import { HistoricHolderTransactionModel } from '~/portfolios/models/historic-holder-transaction.model';
 import { PortfolioModel } from '~/portfolios/models/portfolio.model';
 import { PortfolioIdentifierModel } from '~/portfolios/models/portfolio-identifier.model';
 import { PortfoliosService } from '~/portfolios/portfolios.service';
@@ -310,7 +310,7 @@ export class PortfoliosController {
   @ApiOperation({
     summary: 'Get list of transactions for a Portfolio',
     description:
-      'This endpoint will provide list of transaction for the provided Portfolio of an Identity',
+      'This endpoint provides the transactions of the provided Portfolio of an Identity, newest first: settlements, Portfolio movements, issuances, redemptions and direct transfers, of fungible Assets and NFT collections. This requires Polymesh GraphQL Middleware Service',
   })
   @ApiParam({
     name: 'did',
@@ -325,9 +325,9 @@ export class PortfoliosController {
     type: 'string',
     example: '0',
   })
-  @ApiOkResponse({
+  @ApiArrayResponse(HistoricHolderTransactionModel, {
     description: 'Portfolio transactions',
-    type: HistoricSettlementModel,
+    paginated: true,
   })
   @ApiTransactionFailedResponse({
     [HttpStatus.NOT_FOUND]: [
@@ -338,13 +338,15 @@ export class PortfoliosController {
   @Get('/identities/:did/portfolios/:id/transactions')
   async getTransactionHistory(
     @Param() { did, id }: PortfolioDto,
-    @Query() { account, asset }: GetTransactionsDto
-  ): Promise<ResultsModel<HistoricSettlementModel>> {
-    const data = await this.portfoliosService.getTransactions(did, id, account, asset);
+    @Query() filters: GetTransactionsDto
+  ): Promise<PaginatedResultsModel<HistoricHolderTransactionModel>> {
+    const { data, count, next } = await this.portfoliosService.getTransactions(did, id, filters);
 
-    const results = data.map(settlement => new HistoricSettlementModel(settlement));
-
-    return new ResultsModel({ results });
+    return new PaginatedResultsModel({
+      results: data.map(transaction => new HistoricHolderTransactionModel(transaction)),
+      total: count,
+      next,
+    });
   }
 
   @ApiOperation({

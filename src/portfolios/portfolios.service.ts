@@ -5,13 +5,16 @@ import {
   AuthorizationRequest,
   DefaultPortfolio,
   EventIdentifier,
-  HistoricSettlement,
+  HistoricHolderTransaction,
+  HolderTransactionHistoryFilters,
   NumberedPortfolio,
   PaginationOptions,
   PortfolioMovement,
   ResultSet,
 } from '@polymeshassociation/polymesh-sdk/types';
+import { hexToUuid, isHexUuid } from '@polymeshassociation/polymesh-sdk/utils';
 
+import { isAssetId } from '~/common/decorators';
 import { TransactionBaseDto } from '~/common/dto/transaction-base-dto';
 import { AppValidationError } from '~/common/errors';
 import { extractTxOptions, ServiceReturn } from '~/common/utils';
@@ -19,6 +22,7 @@ import { IdentitiesService } from '~/identities/identities.service';
 import { PolymeshService } from '~/polymesh/polymesh.service';
 import { AssetMovementDto } from '~/portfolios/dto/asset-movement.dto';
 import { CreatePortfolioDto } from '~/portfolios/dto/create-portfolio.dto';
+import { GetTransactionsDto } from '~/portfolios/dto/get-transactions.dto';
 import { ModifyPortfolioDto } from '~/portfolios/dto/modify-portfolio.dto';
 import { PortfolioDto } from '~/portfolios/dto/portfolio.dto';
 import { PreApproveAssetDto } from '~/portfolios/dto/pre-approve-asset.dto';
@@ -149,12 +153,32 @@ export class PortfoliosService {
   public async getTransactions(
     did: string,
     portfolioId: BigNumber,
-    account?: string,
-    ticker?: string
-  ): Promise<HistoricSettlement[]> {
+    filters: GetTransactionsDto
+  ): Promise<ResultSet<HistoricHolderTransaction>> {
+    const { size, start, signer, asset, nonFungible, isInternalTransfer, hasInstruction } = filters;
+
     const portfolio = await this.findOne(did, portfolioId);
 
-    return portfolio.getTransactionHistory({ account, ticker });
+    const historyFilters: HolderTransactionHistoryFilters = {
+      size,
+      start: new BigNumber(start || 0),
+      signer,
+      nonFungible,
+      isInternalTransfer,
+      hasInstruction,
+    };
+
+    if (asset) {
+      if (isAssetId(asset)) {
+        historyFilters.assetId = isHexUuid(asset) ? hexToUuid(asset) : asset;
+      } else {
+        historyFilters.ticker = asset;
+      }
+    }
+
+    return portfolio.getTransactionHistory(historyFilters).catch(error => {
+      throw handleSdkError(error);
+    });
   }
 
   public async quitCustody(

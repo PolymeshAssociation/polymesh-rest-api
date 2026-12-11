@@ -20,6 +20,7 @@ import { AssetsService } from '~/assets/assets.service';
 import { AssetDocumentDto } from '~/assets/dto/asset-document.dto';
 import { SetStatsDto } from '~/assets/dto/transfer-restrictions/set-stats.dto';
 import { SetTransferRestrictionsDto } from '~/assets/dto/transfer-restrictions/set-transfer-restrictions.dto';
+import { AgentOperationModel } from '~/assets/models/agent-operation.model';
 import { IssuedInFundingRoundModel } from '~/assets/models/issued-in-funding-round.model';
 import { StatAccreditedClaimModel } from '~/assets/models/stat-claim-accredited.model';
 import { StatAffiliateClaimModel } from '~/assets/models/stat-claim-affiliate.model';
@@ -500,34 +501,40 @@ describe('AssetsController', () => {
   });
 
   describe('getOperationHistory', () => {
-    it('should call the service and return the results', async () => {
+    it('should page the operations and return one row per operation', async () => {
       const mockAgent = {
         did: 'Ox6'.padEnd(66, '0'),
       };
-      const mockHistory = [
-        {
-          blockNumber: new BigNumber(123),
-          blockHash: 'blockHash',
-          blockDate: new Date('07/11/2022'),
-          eventIndex: new BigNumber(1),
-        },
-      ];
-      const mockAgentOperations = [
-        {
-          identity: mockAgent,
-          history: mockHistory,
-        },
-      ];
-      mockAssetsService.getOperationHistory.mockResolvedValue(mockAgentOperations);
+      const mockEvent = {
+        blockNumber: new BigNumber(123),
+        blockHash: 'blockHash',
+        blockDate: new Date('07/11/2022'),
+        eventIndex: new BigNumber(1),
+      };
+      mockAssetsService.getOperationHistory.mockResolvedValue({
+        data: [{ identity: mockAgent, event: mockEvent }],
+        next: new BigNumber(1),
+        count: new BigNumber(2),
+      });
 
-      const result = await controller.getOperationHistory({ asset: assetId });
+      const result = await controller.getOperationHistory(
+        { asset: assetId },
+        { size: new BigNumber(1), start: '0' }
+      );
 
-      expect(result).toEqual([
-        {
-          did: mockAgent.did,
-          history: mockHistory,
-        },
-      ]);
+      expect(mockAssetsService.getOperationHistory).toHaveBeenCalledWith(
+        assetId,
+        new BigNumber(1),
+        new BigNumber(0)
+      );
+      expect(result).toEqual(
+        new PaginatedResultsModel({
+          results: [new AgentOperationModel({ identity: mockAgent, event: mockEvent } as never)],
+          total: new BigNumber(2),
+          next: new BigNumber(1),
+        })
+      );
+      expect(result.results[0]).toEqual({ did: mockAgent.did, event: mockEvent });
     });
   });
 
