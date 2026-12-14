@@ -18,6 +18,7 @@ import { PolymeshService } from '~/polymesh/polymesh.service';
 import { testValues } from '~/test-utils/consts';
 import { mockPolymeshServiceProvider } from '~/test-utils/mocks';
 import { mockMessageServiceProvider, mockOfflineTxRepoProvider } from '~/test-utils/service-mocks';
+import transactionsConfig from '~/transactions/config/transactions.config';
 
 const { offlineTx } = testValues;
 
@@ -36,6 +37,7 @@ describe('OfflineSubmitterService', () => {
         mockOfflineTxRepoProvider,
         mockPolymeshServiceProvider,
         mockPolymeshLoggerProvider,
+        { provide: transactionsConfig.KEY, useValue: { submitWatchTimeout: 50000 } },
       ],
     }).compile();
 
@@ -76,7 +78,8 @@ describe('OfflineSubmitterService', () => {
         mockMessageService,
         mockPolymeshService,
         mockRepo,
-        logger as unknown as PolymeshLogger
+        logger as unknown as PolymeshLogger,
+        { legitimacySecret: 'someSecret', submitWatchTimeout: undefined }
       );
       await new Promise(process.nextTick);
 
@@ -108,6 +111,9 @@ describe('OfflineSubmitterService', () => {
 
       await service.submit(signatureModel);
 
+      expect(networkMock.submitTransaction).toHaveBeenCalledWith(offlineModel.payload, '0x01', {
+        watchTimeout: 50000,
+      });
       expect(mockRepo.updateTx).toHaveBeenCalledWith(
         'someId',
         expect.objectContaining({
@@ -179,6 +185,22 @@ describe('OfflineSubmitterService', () => {
       );
 
       it.each([
+        [
+          'a refusal as temporarily banned (1012), which may be in flight',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: '1012: Transaction is temporarily banned',
+            data: { rpcCode: 1012 },
+          }),
+        ],
+        [
+          'a refusal as already imported (1013), which may be in flight',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: '1013: Transaction Already Imported',
+            data: { rpcCode: 1013 },
+          }),
+        ],
         [
           'a connection drop the SDK wraps',
           new PolymeshError({

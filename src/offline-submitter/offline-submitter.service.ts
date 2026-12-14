@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { ConfigType } from '@nestjs/config';
 import { ErrorCode } from '@polymeshassociation/polymesh-sdk/types';
 import { isPolymeshError } from '@polymeshassociation/polymesh-sdk/utils';
 
@@ -9,19 +10,25 @@ import { OfflineSignatureModel } from '~/offline-signer/models/offline-signature
 import { OfflineTxModel, OfflineTxStatus } from '~/offline-submitter/models/offline-tx.model';
 import { OfflineTxRepo } from '~/offline-submitter/repos/offline-tx.repo';
 import { PolymeshService } from '~/polymesh/polymesh.service';
-import { isNodeRejection } from '~/transactions/transactions.util';
+import transactionsConfig from '~/transactions/config/transactions.config';
+import { isFinalNodeRejection } from '~/transactions/transactions.util';
 
 /**
  * Forwards a transaction payload and signature to the chain
  */
 @Injectable()
 export class OfflineSubmitterService {
+  private readonly submitWatchTimeout?: number;
+
   constructor(
     private readonly messageService: MessageService,
     private readonly polymeshService: PolymeshService,
     private readonly offlineTxRepo: OfflineTxRepo,
-    private readonly logger: PolymeshLogger
+    private readonly logger: PolymeshLogger,
+    @Inject(transactionsConfig.KEY) config: ConfigType<typeof transactionsConfig>
   ) {
+    this.submitWatchTimeout = config.submitWatchTimeout;
+
     this.logger.setContext(OfflineSubmitterService.name);
     this.messageService
       .registerListener(
@@ -58,14 +65,16 @@ export class OfflineSubmitterService {
     try {
       result = await this.polymeshService.polymeshApi.network.submitTransaction(
         transaction.payload,
-        signature
+        signature,
+        // a connection that drops after the node accepted the transaction would otherwise leave the message unsettled
+        { watchTimeout: this.submitWatchTimeout }
       );
     } catch (error) {
       const status = getTerminalStatus(error);
       const { message, stack } = (error ?? {}) as Error;
 
       if (!status) {
-        // e.g. a dropped connection: whether the transaction was sent is unknown, so the message is rejected as before
+        // e.g. a dropped connection or a timeout: the transaction may still be included, so its row stays `Signed`
         this.logger.error(`transaction submission failed: ${id} - ${message}`, stack);
 
         throw error;
@@ -108,11 +117,12 @@ export class OfflineSubmitterService {
 /**
  * The status of a transaction whose submission failed in a way that retrying cannot change, if it did
  *
- * - the node refused it (e.g. a bad signature or a stale nonce), so it was never included in a block
+ * - the node refused it (e.g. a bad signature or a stale nonce), so it was never included in a block. A refusal that
+ *   says it may already be in flight does not count
  * - it was included in a block but failed on chain. The SDK does not give its hash or block for this
  */
 function getTerminalStatus(error: unknown): OfflineTxStatus | undefined {
-  if (isNodeRejection(error)) {
+  if (isFinalNodeRejection(error)) {
     return OfflineTxStatus.Failed;
   }
 
