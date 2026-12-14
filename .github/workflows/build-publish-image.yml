@@ -134,16 +134,21 @@ jobs:
         working-directory: ${{ runner.temp }}/digests
         run: |
           digests=(*)
+          if (( ${#digests[@]} != 2 )); then
+            echo "::error::expected 2 platform digests, found ${#digests[@]}"
+            exit 1
+          fi
 
           # Docker Hub: the tags from the metadata step
           hub_tags=()
           while read -r tag; do hub_tags+=(-t "$tag"); done < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
           docker buildx imagetools create "${hub_tags[@]}" "${digests[@]/#/$HUB_REPO@sha256:}"
 
-          # ECR: the git tag and the commit SHA
+          # ECR: the git tag only. The repository is immutable and a commit SHA is not unique per
+          # build: a stable release is tagged on the same commit as the last alpha, with a
+          # different package version, so a SHA tag would already exist and fail the push
           docker buildx imagetools create \
             -t "$ECR_IMAGE:$GITHUB_REF_NAME" \
-            -t "$ECR_IMAGE:$GITHUB_SHA" \
             "${digests[@]/#/$ECR_IMAGE@sha256:}"
         env:
           HUB_REPO: ${{ secrets.ASSOCIATION_DOCKER_HUB_REPO }}
