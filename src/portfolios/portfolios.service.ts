@@ -161,7 +161,7 @@ export class PortfoliosService {
 
     const historyFilters: HolderTransactionHistoryFilters = {
       size,
-      start: new BigNumber(start || 0),
+      start: start ?? new BigNumber(0),
       signer,
       nonFungible,
       isInternalTransfer,

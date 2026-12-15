@@ -5,9 +5,9 @@ import { IsBoolean, IsEmpty, IsOptional, IsString } from 'class-validator';
 
 import { ToBoolean } from '~/common/decorators/transformation';
 import { IsAsset } from '~/common/decorators/validation';
-import { PaginatedParamsDto } from '~/common/dto/paginated-params.dto';
+import { MiddlewarePaginatedParamsDto } from '~/common/dto/middleware-paginated-params.dto';
 
-export class GetTransactionsDto extends PaginatedParamsDto {
+export class GetTransactionsDto extends MiddlewarePaginatedParamsDto {
   /**
    * replaced by `signer`. Refused, rather than dropped by the whitelist, so a client still sending it does not get
    *   unfiltered results

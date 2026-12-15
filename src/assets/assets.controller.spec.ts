@@ -519,7 +519,7 @@ describe('AssetsController', () => {
 
       const result = await controller.getOperationHistory(
         { asset: assetId },
-        { size: new BigNumber(1), start: '0' }
+        { size: new BigNumber(1), start: new BigNumber(0) }
       );
 
       expect(mockAssetsService.getOperationHistory).toHaveBeenCalledWith(

@@ -49,6 +49,7 @@ import {
   ApiTransactionFailedResponse,
   ApiTransactionResponse,
 } from '~/common/decorators/';
+import { MiddlewarePaginatedParamsDto } from '~/common/dto/middleware-paginated-params.dto';
 import { PaginatedParamsDto } from '~/common/dto/paginated-params.dto';
 import { TransactionBaseDto } from '~/common/dto/transaction-base-dto';
 import { TransactionOptionsDto } from '~/common/dto/transaction-options.dto';
@@ -658,12 +659,12 @@ export class AssetsController {
   @Get(':asset/operations')
   public async getOperationHistory(
     @Param() { asset }: AssetParamsDto,
-    @Query() { size, start }: PaginatedParamsDto
+    @Query() { size, start }: MiddlewarePaginatedParamsDto
   ): Promise<PaginatedResultsModel<AgentOperationModel>> {
     const { data, count, next } = await this.assetsService.getOperationHistory(
       asset,
       size,
-      new BigNumber(start || 0)
+      start ?? new BigNumber(0)
     );
 
     return new PaginatedResultsModel({

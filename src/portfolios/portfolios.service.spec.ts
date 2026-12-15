@@ -489,7 +489,7 @@ describe('PortfoliosService', () => {
     it('should pass the filters, reading a ticker as one', async () => {
       await service.getTransactions(did, mockPortfolio.id, {
         size: new BigNumber(5),
-        start: '10',
+        start: new BigNumber(10),
         signer: 'someSigner',
         asset: 'TICKER',
         nonFungible: false,
