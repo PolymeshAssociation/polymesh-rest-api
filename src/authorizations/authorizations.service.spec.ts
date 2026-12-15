@@ -141,6 +141,7 @@ describe('AuthorizationsService', () => {
       mockIdentitiesService.findOne.mockReturnValue(mockIdentity);
       const result = await service.findIssuedByDid(did);
       expect(result).toEqual(mockIssuedAuthorizations);
+      expect(mockIdentity.authorizations.getSent).toHaveBeenCalledWith({ includeExpired: true });
     });
   });
 

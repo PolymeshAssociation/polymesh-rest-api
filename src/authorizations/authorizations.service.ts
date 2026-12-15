@@ -40,7 +40,8 @@ export class AuthorizationsService {
   public async findIssuedByDid(did: string): Promise<ResultSet<AuthorizationRequest>> {
     const identity = await this.identitiesService.findOne(did);
 
-    return identity.authorizations.getSent();
+    // the SDK leaves expired requests out by default. The caller filters on `includeExpired`, which defaults to true
+    return identity.authorizations.getSent({ includeExpired: true });
   }
 
   public async findOne(
