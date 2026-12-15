@@ -16,6 +16,7 @@ This version is compatible with chain versions 8.0.x - 8.1.x. Chain v7 is no lon
 
 - node.js version 14.x
 - yarn version 1.x
+- [Polymesh SubQuery](https://github.com/PolymeshAssociation/polymesh-subquery) `v20.0.0-alpha.5` or later, for the endpoints that read from the middleware. Its redesigned schema is not compatible with v19: an older middleware only logs a warning at startup, then fails those endpoints
 
 Note, if running with node v16+ the env `NODE_OPTIONS` should be set to `--unhandled-rejections=warn`
 

@@ -524,7 +524,8 @@ export class CorporateActionsController {
   @ApiTags('dividend-distributions')
   @ApiOperation({
     summary: 'Get Payment History of a Dividend Distribution',
-    description: 'This endpoint retrieves the Payment History of a Dividend Distribution',
+    description:
+      'This endpoint retrieves the Payment History of a Dividend Distribution, newest first',
   })
   @ApiParam({
     name: 'asset',

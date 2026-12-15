@@ -81,7 +81,7 @@ export class OfferingsController {
   @ApiOperation({
     summary: 'List Investments made in an Offering',
     description:
-      'This endpoint will return a list of Investments made in an Offering for a given Asset',
+      'This endpoint will return a list of Investments made in an Offering for a given Asset, newest first',
   })
   @ApiParam({
     name: 'asset',
