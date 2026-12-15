@@ -18,7 +18,7 @@ import { isFinalNodeRejection } from '~/transactions/transactions.util';
  */
 @Injectable()
 export class OfflineSubmitterService {
-  private readonly submitWatchTimeout?: number;
+  private readonly watchTimeout?: number;
 
   constructor(
     private readonly messageService: MessageService,
@@ -27,7 +27,7 @@ export class OfflineSubmitterService {
     private readonly logger: PolymeshLogger,
     @Inject(transactionsConfig.KEY) config: ConfigType<typeof transactionsConfig>
   ) {
-    this.submitWatchTimeout = config.submitWatchTimeout;
+    this.watchTimeout = config.offlineSubmitWatchTimeout;
 
     this.logger.setContext(OfflineSubmitterService.name);
     this.messageService
@@ -67,7 +67,7 @@ export class OfflineSubmitterService {
         transaction.payload,
         signature,
         // a connection that drops after the node accepted the transaction would otherwise leave the message unsettled
-        { watchTimeout: this.submitWatchTimeout }
+        { watchTimeout: this.watchTimeout }
       );
     } catch (error) {
       const status = getTerminalStatus(error);
@@ -75,7 +75,10 @@ export class OfflineSubmitterService {
 
       if (!status) {
         // e.g. a dropped connection or a timeout: the transaction may still be included, so its row stays `Signed`
-        this.logger.error(`transaction submission failed: ${id} - ${message}`, stack);
+        this.logger.error(
+          `transaction submission failed: ${id}${describeHash(error)} - ${message}`,
+          stack
+        );
 
         throw error;
       }
@@ -112,6 +115,15 @@ export class OfflineSubmitterService {
     await this.offlineTxRepo.updateTx(tx.id, tx);
     this.logger.debug(`transaction updated: ${tx.id} - ${tx.status}`);
   }
+}
+
+/**
+ * The hash the SDK gives with a timeout, to look the transaction up by, as text to add to a log line
+ */
+function describeHash(error: unknown): string {
+  const transactionHash = isPolymeshError(error) ? error.data?.transactionHash : undefined;
+
+  return typeof transactionHash === 'string' ? ` (hash ${transactionHash})` : '';
 }
 
 /**

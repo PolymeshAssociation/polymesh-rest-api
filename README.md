@@ -94,7 +94,8 @@ NOTIFICATIONS_RETRY_INTERVAL=## Amount of milliseconds between notification deli
 NOTIFICATIONS_LEGITIMACY_SECRET=## A secret used to create HMAC signatures for webhook notifications. Required when `NODE_ENV=production`; otherwise defaults to an insecure placeholder with a warning ##
 WEBHOOK_ALLOW_PRIVATE_ADDRESSES=## set to `true` to allow webhook URLs that resolve to loopback, private, link-local or other internal addresses. Defaults to `false`. Only intended for local development ##
 # Transactions:
-TRANSACTIONS_SUBMIT_WATCH_TIMEOUT=## Milliseconds `POST /transactions/submit` waits for a transaction to be finalized before returning a 422 saying it may still be included. Set it below any load balancer idle timeout. The offline submitter waits as long too, then rejects the message and leaves the transaction `Signed`. Waits indefinitely when unset ##
+TRANSACTIONS_SUBMIT_WATCH_TIMEOUT=## Milliseconds `POST /transactions/submit` waits for a transaction to be finalized before returning a 422 saying it may still be included. Set it below any load balancer idle timeout. Waits indefinitely when unset ##
+OFFLINE_SUBMITTER_WATCH_TIMEOUT=## Milliseconds the offline submitter waits for a transaction to be finalized. When it runs out, the message is rejected and the transaction stays `Signed`, even if it is finalized later, so set it well above the usual finalization time. Waits indefinitely when unset ##
 # Auth:
 AUTH_STRATEGY=## list of comma separated auth strategies to use e.g. (`apiKey,open`) ##
 API_KEYS=## list of comma separated api keys to initialize the `apiKey` strategy with ##

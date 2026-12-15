@@ -37,7 +37,7 @@ describe('OfflineSubmitterService', () => {
         mockOfflineTxRepoProvider,
         mockPolymeshServiceProvider,
         mockPolymeshLoggerProvider,
-        { provide: transactionsConfig.KEY, useValue: { submitWatchTimeout: 50000 } },
+        { provide: transactionsConfig.KEY, useValue: { offlineSubmitWatchTimeout: 50000 } },
       ],
     }).compile();
 
@@ -79,7 +79,11 @@ describe('OfflineSubmitterService', () => {
         mockPolymeshService,
         mockRepo,
         logger as unknown as PolymeshLogger,
-        { legitimacySecret: 'someSecret', submitWatchTimeout: undefined }
+        {
+          legitimacySecret: 'someSecret',
+          submitWatchTimeout: undefined,
+          offlineSubmitWatchTimeout: undefined,
+        }
       );
       await new Promise(process.nextTick);
 
@@ -228,6 +232,24 @@ describe('OfflineSubmitterService', () => {
 
         expect(mockRepo.updateTx).not.toHaveBeenCalled();
         expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+      });
+
+      it('should log the hash of a transaction that timed out', async () => {
+        const logger = mockPolymeshLoggerProvider.useValue;
+        failWith(
+          new PolymeshError({
+            code: ErrorCode.TransactionTimeout,
+            message: 'not found in a finalized block',
+            data: { transactionHash: '0x03' },
+          })
+        );
+
+        await expect(service.submit(signatureModel)).rejects.toThrow();
+
+        expect(logger.error).toHaveBeenCalledWith(
+          'transaction submission failed: someId (hash 0x03) - not found in a finalized block',
+          expect.anything()
+        );
       });
     });
   });
