@@ -6,6 +6,7 @@ import { Type } from 'class-transformer';
 
 import { FromEntity } from '~/common/decorators/transformation';
 import { AssetHolderModel } from '~/common/models/asset-holder.model';
+import { PortfolioIdentifierModel } from '~/portfolios/models/portfolio-identifier.model';
 
 export enum InstructionAffirmationPartyType {
   account = 'account',
@@ -35,6 +36,14 @@ export class InstructionAffirmationModel {
   })
   @FromEntity()
   identity?: Identity;
+
+  @ApiPropertyOptional({
+    description:
+      'The Portfolio holding the Assets, when the party affirms for a Portfolio. An Identity affirms once for each of its Portfolios on the legs, so it can appear once per Portfolio',
+    type: PortfolioIdentifierModel,
+  })
+  @Type(() => PortfolioIdentifierModel)
+  portfolio?: PortfolioIdentifierModel;
 
   @ApiProperty({
     description: 'The current status of the Instruction',
