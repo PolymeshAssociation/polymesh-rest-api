@@ -1,6 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigType } from '@nestjs/config';
-import { hexStripPrefix } from '@polkadot/util';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { ProtocolFees } from '@polymeshassociation/polymesh-sdk/api/client/types';
 import { Account, ExtrinsicDataWithFees, TxTag } from '@polymeshassociation/polymesh-sdk/types';
@@ -52,9 +51,8 @@ export class NetworkService {
   }
 
   public getTransactionByHash(hash: string): Promise<ExtrinsicDataWithFees | null> {
-    return this.polymeshService.polymeshApi.network.getTransactionByHash({
-      txHash: hexStripPrefix(hash),
-    });
+    // the middleware stores extrinsic hashes with their `0x` prefix, so the hash is passed as given
+    return this.polymeshService.polymeshApi.network.getTransactionByHash({ txHash: hash });
   }
 
   public async submitTransaction(transaction: TransactionDto): Promise<SubmitResultModel> {

@@ -142,9 +142,12 @@ describe('NetworkService', () => {
     it('should return the extrinsic details', async () => {
       mockPolymeshApi.network.getTransactionByHash.mockReturnValue(extrinsicWithFees);
 
-      const result = await networkService.getTransactionByHash('someHash');
+      const hash = '0xe105f6726497e41165a04701f4d29fcd0353e88839180dde251e93dd33772ade';
+
+      const result = await networkService.getTransactionByHash(hash);
 
       expect(result).toEqual(extrinsicWithFees);
+      expect(mockPolymeshApi.network.getTransactionByHash).toHaveBeenCalledWith({ txHash: hash });
     });
   });
 
