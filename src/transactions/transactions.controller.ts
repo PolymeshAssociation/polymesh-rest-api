@@ -29,7 +29,7 @@ export class TransactionsController {
     type: ExtrinsicDetailsModel,
   })
   @ApiTransactionFailedResponse({
-    [HttpStatus.BAD_REQUEST]: ['Given hash is not hexadecimal'],
+    [HttpStatus.BAD_REQUEST]: ['Given hash is not 0x followed by 64 hexadecimal digits'],
     [HttpStatus.NOT_FOUND]: ['Transaction does not exist'],
   })
   @Get(':hash/details')

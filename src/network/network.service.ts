@@ -51,8 +51,10 @@ export class NetworkService {
   }
 
   public getTransactionByHash(hash: string): Promise<ExtrinsicDataWithFees | null> {
-    // the middleware stores extrinsic hashes with their `0x` prefix, so the hash is passed as given
-    return this.polymeshService.polymeshApi.network.getTransactionByHash({ txHash: hash });
+    // the middleware stores extrinsic hashes with their `0x` prefix and in lowercase, and matches them exactly
+    return this.polymeshService.polymeshApi.network.getTransactionByHash({
+      txHash: hash.toLowerCase(),
+    });
   }
 
   public async submitTransaction(transaction: TransactionDto): Promise<SubmitResultModel> {
