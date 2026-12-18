@@ -59,16 +59,17 @@ export class ExtrinsicModel {
   readonly transactionTag: TxTag;
 
   @ApiProperty({
-    description: 'List of parameters associated with the transaction',
-    isArray: true,
-    example: [
-      {
-        name: 'asset',
-        value: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3',
-      },
-    ],
+    description:
+      "The call's arguments, keyed by argument name. Integers are decimal strings, Accounts are SS58 addresses and Identities are DIDs. Null when the middleware could not decode them",
+    type: 'object',
+    additionalProperties: true,
+    nullable: true,
+    example: {
+      asset: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3',
+      amount: '1000',
+    },
   })
-  readonly params: Record<string, unknown>[];
+  readonly params: Record<string, unknown> | null;
 
   @ApiProperty({
     description: 'Indicates whether the transaction was successful or not',

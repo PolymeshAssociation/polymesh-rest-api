@@ -500,12 +500,15 @@ export class IdentitiesController {
     example: '0x0600000000000000000000000000000000000000000000000000000000000000',
   })
   @ApiArrayResponse('string', {
-    description: 'List of Assets for which the Identity is a trusted Claim Issuer',
+    description:
+      'List of Assets and NFT collections (Asset IDs) for which the Identity is a trusted Claim Issuer',
     paginated: false,
-    example: ['SOME_TICKER', 'RANDOM_TICKER'],
+    example: ['3616b82e-8e10-80ae-dc95-2ea28b9db8b3', '76702175-d8cb-e3a5-5a19-734433351e25'],
   })
   @Get(':did/trusting-assets')
-  async getTrustingAssets(@Param() { did }: DidDto): Promise<ResultsModel<FungibleAsset>> {
+  async getTrustingAssets(
+    @Param() { did }: DidDto
+  ): Promise<ResultsModel<FungibleAsset | NftCollection>> {
     const results = await this.identitiesService.findTrustingAssets(did);
     return new ResultsModel({ results });
   }

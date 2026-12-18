@@ -18,6 +18,7 @@ import { PolymeshService } from '~/polymesh/polymesh.service';
 import { testValues } from '~/test-utils/consts';
 import { mockPolymeshServiceProvider } from '~/test-utils/mocks';
 import { mockMessageServiceProvider, mockOfflineTxRepoProvider } from '~/test-utils/service-mocks';
+import transactionsConfig from '~/transactions/config/transactions.config';
 
 const { offlineTx } = testValues;
 
@@ -36,6 +37,7 @@ describe('OfflineSubmitterService', () => {
         mockOfflineTxRepoProvider,
         mockPolymeshServiceProvider,
         mockPolymeshLoggerProvider,
+        { provide: transactionsConfig.KEY, useValue: { offlineSubmitWatchTimeout: 50000 } },
       ],
     }).compile();
 
@@ -76,7 +78,12 @@ describe('OfflineSubmitterService', () => {
         mockMessageService,
         mockPolymeshService,
         mockRepo,
-        logger as unknown as PolymeshLogger
+        logger as unknown as PolymeshLogger,
+        {
+          legitimacySecret: 'someSecret',
+          submitWatchTimeout: undefined,
+          offlineSubmitWatchTimeout: undefined,
+        }
       );
       await new Promise(process.nextTick);
 
@@ -108,6 +115,9 @@ describe('OfflineSubmitterService', () => {
 
       await service.submit(signatureModel);
 
+      expect(networkMock.submitTransaction).toHaveBeenCalledWith(offlineModel.payload, '0x01', {
+        watchTimeout: 50000,
+      });
       expect(mockRepo.updateTx).toHaveBeenCalledWith(
         'someId',
         expect.objectContaining({
@@ -180,6 +190,22 @@ describe('OfflineSubmitterService', () => {
 
       it.each([
         [
+          'a refusal as temporarily banned (1012), which may be in flight',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: '1012: Transaction is temporarily banned',
+            data: { rpcCode: 1012 },
+          }),
+        ],
+        [
+          'a refusal as already imported (1013), which may be in flight',
+          new PolymeshError({
+            code: ErrorCode.UnexpectedError,
+            message: '1013: Transaction Already Imported',
+            data: { rpcCode: 1013 },
+          }),
+        ],
+        [
           'a connection drop the SDK wraps',
           new PolymeshError({
             code: ErrorCode.UnexpectedError,
@@ -206,6 +232,24 @@ describe('OfflineSubmitterService', () => {
 
         expect(mockRepo.updateTx).not.toHaveBeenCalled();
         expect(mockMessageService.sendMessage).not.toHaveBeenCalled();
+      });
+
+      it('should log the hash of a transaction that timed out', async () => {
+        const logger = mockPolymeshLoggerProvider.useValue;
+        failWith(
+          new PolymeshError({
+            code: ErrorCode.TransactionTimeout,
+            message: 'not found in a finalized block',
+            data: { transactionHash: '0x03' },
+          })
+        );
+
+        await expect(service.submit(signatureModel)).rejects.toThrow();
+
+        expect(logger.error).toHaveBeenCalledWith(
+          'transaction submission failed: someId (hash 0x03) - not found in a finalized block',
+          expect.anything()
+        );
       });
     });
   });

@@ -88,11 +88,11 @@ export function IsAsset(validationOptions?: ValidationOptions) {
 }
 
 export function IsBigNumber(
-  numericValidations: { min?: number; max?: number } = {},
+  numericValidations: { min?: number; max?: number; integer?: boolean } = {},
   validationOptions?: ValidationOptions
 ) {
   const isDefined = (v: number | undefined): v is number => typeof v !== 'undefined';
-  const { min, max } = numericValidations;
+  const { min, max, integer } = numericValidations;
   // eslint-disable-next-line @typescript-eslint/ban-types
   return function (object: Object, propertyName: string) {
     registerDecorator({
@@ -111,6 +111,9 @@ export function IsBigNumber(
           if (value.isNaN()) {
             return false;
           }
+          if (integer && !value.isInteger()) {
+            return false;
+          }
           if (isDefined(min) && value.lt(min)) {
             return false;
           }
@@ -121,7 +124,7 @@ export function IsBigNumber(
           return true;
         },
         defaultMessage(args: ValidationArguments) {
-          let message = `${args.property} must be a number`;
+          let message = `${args.property} must be ${integer ? 'an integer' : 'a number'}`;
           const hasMin = isDefined(min);
           const hasMax = isDefined(max);
           if (hasMin && hasMax) {

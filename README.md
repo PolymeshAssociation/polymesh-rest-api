@@ -16,6 +16,7 @@ This version is compatible with chain versions 8.0.x - 8.1.x. Chain v7 is no lon
 
 - node.js version 14.x
 - yarn version 1.x
+- [Polymesh SubQuery](https://github.com/PolymeshAssociation/polymesh-subquery) `v20.0.0-alpha.5` or later, for the endpoints that read from the middleware. Its redesigned schema is not compatible with v19: an older middleware only logs a warning at startup, then fails those endpoints
 
 Note, if running with node v16+ the env `NODE_OPTIONS` should be set to `--unhandled-rejections=warn`
 
@@ -94,6 +95,7 @@ NOTIFICATIONS_LEGITIMACY_SECRET=## A secret used to create HMAC signatures for w
 WEBHOOK_ALLOW_PRIVATE_ADDRESSES=## set to `true` to allow webhook URLs that resolve to loopback, private, link-local or other internal addresses. Defaults to `false`. Only intended for local development ##
 # Transactions:
 TRANSACTIONS_SUBMIT_WATCH_TIMEOUT=## Milliseconds `POST /transactions/submit` waits for a transaction to be finalized before returning a 422 saying it may still be included. Set it below any load balancer idle timeout. Waits indefinitely when unset ##
+OFFLINE_SUBMITTER_WATCH_TIMEOUT=## Milliseconds the offline submitter waits for a transaction to be finalized. When it runs out, the message is rejected and the transaction stays `Signed`, even if it is finalized later, so set it well above the usual finalization time. Waits indefinitely when unset ##
 # Auth:
 AUTH_STRATEGY=## list of comma separated auth strategies to use e.g. (`apiKey,open`) ##
 API_KEYS=## list of comma separated api keys to initialize the `apiKey` strategy with ##

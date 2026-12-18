@@ -18,6 +18,7 @@ import { AssetHolderType } from '~/common/dto/asset-holder.dto';
 import { AssetHolderModel, createAssetHolderModel } from '~/common/models/asset-holder.model';
 import { PaginatedResultsModel } from '~/common/models/paginated-results.model';
 import { LegType } from '~/common/types';
+import { PortfolioIdentifierModel } from '~/portfolios/models/portfolio-identifier.model';
 import { CreateInstructionDto } from '~/settlements/dto/create-instruction.dto';
 import {
   InstructionAffirmationModel,
@@ -409,6 +410,33 @@ describe('SettlementsController', () => {
           next: null,
         })
       );
+    });
+
+    it('should tell apart the Portfolios an Identity affirms for', async () => {
+      const numbered = new MockPortfolio();
+      const defaultPortfolio = new MockPortfolio();
+      defaultPortfolio.toHuman.mockReturnValue({ did });
+      const mockAffirmations = {
+        data: [
+          { party: { did }, portfolio: defaultPortfolio, status: AffirmationStatus.Affirmed },
+          { party: { did }, portfolio: numbered, status: AffirmationStatus.Pending },
+        ],
+        next: null,
+      };
+      mockSettlementsService.findAffirmations.mockResolvedValue(mockAffirmations);
+
+      const result = await controller.getAffirmations(
+        { id: new BigNumber(3) },
+        { size: new BigNumber(10) }
+      );
+
+      expect(result.results.map(({ portfolio, status }) => ({ portfolio, status }))).toEqual([
+        { portfolio: new PortfolioIdentifierModel({ did }), status: AffirmationStatus.Affirmed },
+        {
+          portfolio: new PortfolioIdentifierModel({ did, id: '1' }),
+          status: AffirmationStatus.Pending,
+        },
+      ]);
     });
 
     it('should handle when start is present and no more data is returned', async () => {

@@ -52,8 +52,8 @@
     "@polymeshassociation/fireblocks-signing-manager": "^3.0.0",
     "@polymeshassociation/hashicorp-vault-signing-manager": "^4.1.0",
     "@polymeshassociation/local-signing-manager": "^4.1.1",
-    "@polymeshassociation/polymesh-sdk": "31.1.0-beta.8",
-    "@polymeshassociation/polymesh-types": "^7.5.0",
+    "@polymeshassociation/polymesh-sdk": "32.0.0-beta.7",
+    "@polymeshassociation/polymesh-types": "^7.9.0",
     "@polymeshassociation/signing-manager-types": "^3.7.1",
     "axios": "^1.18.0",
     "class-transformer": "0.5.1",
@@ -144,7 +144,8 @@
     "@polkadot/util-crypto": "13.5.9",
     "@polkadot/networks": "13.5.9",
     "@polkadot/keyring": "13.5.9",
-    "@polkadot/x-bigint": "13.5.9"
+    "@polkadot/x-bigint": "13.5.9",
+    "bignumber.js": "9.0.1"
   },
   "packageManager": "yarn@4.9.2+sha512.1fc009bc09d13cfd0e19efa44cbfc2b9cf6ca61482725eb35bbc5e257e093ebf4130db6dfe15d604ff4b79efd8e1e8e99b25fa7d0a6197c9f9826358d4d65c3c"
 }

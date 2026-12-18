@@ -20,6 +20,7 @@ import { MockPolymeshTransaction, MockVenue } from '~/test-utils/mocks';
 import {
   getPayloadDecodeFailure,
   handleSdkError,
+  isFinalNodeRejection,
   MultiSigProposalResult,
   prepareProcedure,
   processTransaction,
@@ -388,6 +389,31 @@ describe('handleSdkError node rejections', () => {
 
       expect(handleSdkError(inputError)).toBeInstanceOf(AppInternalError);
     });
+  });
+
+  it.each([
+    [1010, false],
+    [1011, false],
+    [1012, true],
+    [1013, true],
+    [1014, false],
+  ])('should say whether a %s may already be in flight: %s', (rpcCode, mayBeInFlight) => {
+    const inputError = new PolymeshError({
+      code: ErrorCode.UnexpectedError,
+      message: `${rpcCode}: refused`,
+      data: { rpcCode },
+    });
+    when(mockIsPolymeshError).calledWith(inputError).mockReturnValue(true);
+
+    expect(handleSdkError(inputError).message.includes('may already be in flight')).toBe(
+      mayBeInFlight
+    );
+    expect(isFinalNodeRejection(inputError)).toBe(!mayBeInFlight);
+  });
+
+  it('should not take any other error for a final node rejection', () => {
+    expect(isFinalNodeRejection(new Error('connect ECONNREFUSED'))).toBe(false);
+    expect(isFinalNodeRejection('nope')).toBe(false);
   });
 
   it('should go by the RPC code, not the message, of a wrapped error', () => {

@@ -149,6 +149,18 @@ describe('NetworkService', () => {
       expect(result).toEqual(extrinsicWithFees);
       expect(mockPolymeshApi.network.getTransactionByHash).toHaveBeenCalledWith({ txHash: hash });
     });
+
+    it('should look an uppercase hash up in lowercase, as the middleware stores it', async () => {
+      mockPolymeshApi.network.getTransactionByHash.mockReturnValue(extrinsicWithFees);
+
+      const hash = '0xE105F6726497E41165A04701F4D29FCD0353E88839180DDE251E93DD33772ADE';
+
+      await networkService.getTransactionByHash(hash);
+
+      expect(mockPolymeshApi.network.getTransactionByHash).toHaveBeenCalledWith({
+        txHash: hash.toLowerCase(),
+      });
+    });
   });
 
   describe('submitTransaction', () => {

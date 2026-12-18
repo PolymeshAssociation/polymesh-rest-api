@@ -48,7 +48,7 @@ export class IdentitiesService {
   /**
    * Method to get trusting Assets for a specific did
    */
-  public async findTrustingAssets(did: string): Promise<FungibleAsset[]> {
+  public async findTrustingAssets(did: string): Promise<(FungibleAsset | NftCollection)[]> {
     const identity = await this.findOne(did);
     return identity.getTrustingAssets();
   }

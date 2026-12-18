@@ -2797,16 +2797,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@polymeshassociation/polymesh-sdk@npm:31.1.0-beta.8":
-  version: 31.1.0-beta.8
-  resolution: "@polymeshassociation/polymesh-sdk@npm:31.1.0-beta.8"
+"@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.7":
+  version: 32.0.0-beta.7
+  resolution: "@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.7"
   dependencies:
     "@apollo/client": "npm:^3.8.1"
     "@polkadot/api": "npm:16.5.2"
+    "@polkadot/rpc-core": "npm:16.5.2"
+    "@polkadot/types": "npm:16.5.2"
+    "@polkadot/types-codec": "npm:16.5.2"
     "@polkadot/util": "npm:13.5.9"
     "@polkadot/util-crypto": "npm:13.5.9"
-    "@polymeshassociation/polymesh-types": "npm:^7.5.0"
-    bignumber.js: "npm:9.0.1"
+    "@polymeshassociation/polymesh-types": "npm:^7.6.0"
+    bignumber.js: "npm:^9.0.1"
     dayjs: "npm:1.11.9"
     graphql: "npm:^16.8.0"
     graphql-tag: "npm:2.12.6"
@@ -2816,20 +2819,20 @@ __metadata:
     semver: "npm:^7.5.4"
     ts-morph: "npm:^25.0.1"
     ws: "npm:^8.18.3"
-  checksum: 10c0/1fb2f04afb80a2c97b0f7143a5e957ae6ed1fc3f14657b81af255092041aba66fb25c833a5acaf0cbeaa71badc587ed6037a52aeef10a0cee62f3c4bdda8216b
+  checksum: 10c0/d16f937ce4836f7c24358b03a332690d223fb557620b0150b1cc2231a70b001fcca6e30b768250d8d2f28b52e3964c956d69ec9c8b1cd738d0349a69db255d9c
   languageName: node
   linkType: hard
 
-"@polymeshassociation/polymesh-types@npm:^7.5.0":
-  version: 7.5.0
-  resolution: "@polymeshassociation/polymesh-types@npm:7.5.0"
+"@polymeshassociation/polymesh-types@npm:^7.6.0, @polymeshassociation/polymesh-types@npm:^7.9.0":
+  version: 7.9.0
+  resolution: "@polymeshassociation/polymesh-types@npm:7.9.0"
   dependencies:
     "@polkadot/api": "npm:16.5.2"
     "@polkadot/api-base": "npm:16.5.2"
     "@polkadot/rpc-core": "npm:16.5.2"
     "@polkadot/types": "npm:16.5.2"
     "@polkadot/types-codec": "npm:16.5.2"
-  checksum: 10c0/cdb8191954e864e5eee65aca83205b6e2e002c7bcf78b6bc6a24d101bc09e0d904d7015a08dd3734cdead839bc457b9acb884d5799fae73a52ab4de131d7c03c
+  checksum: 10c0/7b2465f7baa5cb78550d686195ddf35254019aabef8ed8529830c6fe4b72ae9e5ffa1fe62ffff012ef3ee217ed89a5f6008a8a3d75d078e108f5d84eb25e1fc0
   languageName: node
   linkType: hard
 
@@ -11390,8 +11393,8 @@ __metadata:
     "@polymeshassociation/fireblocks-signing-manager": "npm:^3.0.0"
     "@polymeshassociation/hashicorp-vault-signing-manager": "npm:^4.1.0"
     "@polymeshassociation/local-signing-manager": "npm:^4.1.1"
-    "@polymeshassociation/polymesh-sdk": "npm:31.1.0-beta.8"
-    "@polymeshassociation/polymesh-types": "npm:^7.5.0"
+    "@polymeshassociation/polymesh-sdk": "npm:32.0.0-beta.7"
+    "@polymeshassociation/polymesh-types": "npm:^7.9.0"
     "@polymeshassociation/signing-manager-types": "npm:^3.7.1"
     "@semantic-release/changelog": "npm:^6.0.3"
     "@semantic-release/exec": "npm:^7.1.0"

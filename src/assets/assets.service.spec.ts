@@ -3,8 +3,10 @@ const mockIsPolymeshTransaction = jest.fn();
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { BigNumber } from '@polymeshassociation/polymesh-sdk';
+import { PolymeshError } from '@polymeshassociation/polymesh-sdk/base/PolymeshError';
 import {
   AffirmationStatus,
+  ErrorCode,
   FungibleAsset,
   KnownAssetType,
   StatType,
@@ -743,31 +745,53 @@ describe('AssetsService', () => {
   });
 
   describe('getOperationHistory', () => {
-    it("should return the Asset's operation history", async () => {
+    it("should return a page of the Asset's operation history", async () => {
       const mockAsset = new MockAsset();
 
       const findOneSpy = jest.spyOn(service, 'findFungible');
       findOneSpy.mockResolvedValue(mockAsset as unknown as FungibleAsset);
 
-      const mockOperations = [
-        {
-          identity: {
-            did: 'Ox6'.padEnd(66, '0'),
-          },
-          history: [
-            {
+      const mockOperations = {
+        data: [
+          {
+            identity: {
+              did: 'Ox6'.padEnd(66, '0'),
+            },
+            event: {
               blockNumber: new BigNumber(123),
               blockHash: 'blockHash',
               blockDate: new Date('07/11/2022'),
               eventIndex: new BigNumber(1),
             },
-          ],
-        },
-      ];
+          },
+        ],
+        next: null,
+        count: new BigNumber(1),
+      };
       mockAsset.getOperationHistory.mockResolvedValue(mockOperations);
 
-      const result = await service.getOperationHistory('TICKER');
+      const result = await service.getOperationHistory(
+        'TICKER',
+        new BigNumber(10),
+        new BigNumber(5)
+      );
       expect(result).toEqual(mockOperations);
+      expect(mockAsset.getOperationHistory).toHaveBeenCalledWith({
+        size: new BigNumber(10),
+        start: new BigNumber(5),
+      });
+    });
+
+    it('should map an SDK error', () => {
+      const mockAsset = new MockAsset();
+      jest.spyOn(service, 'findFungible').mockResolvedValue(mockAsset as unknown as FungibleAsset);
+      mockAsset.getOperationHistory.mockRejectedValue(
+        new PolymeshError({ code: ErrorCode.DataUnavailable, message: 'no middleware' })
+      );
+
+      return expect(service.getOperationHistory('TICKER', new BigNumber(10))).rejects.toThrow(
+        AppNotFoundError
+      );
     });
   });
 

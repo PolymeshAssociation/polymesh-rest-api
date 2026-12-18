@@ -126,12 +126,9 @@ export const extrinsic = {
   address: 'someAccount',
   nonce: new BigNumber(123456),
   txTag: TxTags.asset.RegisterUniqueTicker,
-  params: [
-    {
-      name: 'ticker',
-      value: 'TICKER',
-    },
-  ],
+  params: {
+    ticker: 'TICKER',
+  },
   success: true,
   specVersionId: new BigNumber(3002),
   extrinsicHash: 'extrinsicHash',

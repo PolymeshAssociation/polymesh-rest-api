@@ -228,7 +228,7 @@ export function handleSdkError(err: unknown): AppError {
 
     if (isNodeRejection(err)) {
       // the SDK wraps the node's refusal of a submitted transaction, keeping its message
-      return new AppUnprocessableError(message);
+      return toNodeRejectionError(err);
     }
 
     switch (code) {
@@ -260,7 +260,7 @@ export function handleSdkError(err: unknown): AppError {
 
   if (err instanceof Error && isNodeRejection(err)) {
     // the node refused the extrinsic because of what the client sent, and the message says why
-    return new AppUnprocessableError(err.message);
+    return toNodeRejectionError(err);
   }
 
   if (err instanceof Error) {
@@ -282,34 +282,60 @@ export function handleSdkError(err: unknown): AppError {
 const NODE_REJECTION_CODES = new Set([1010, 1011, 1012, 1013, 1014]);
 
 /**
- * Whether `code` is one of the {@link NODE_REJECTION_CODES}
+ * The {@link NODE_REJECTION_CODES} that do not settle the outcome, as the same transaction may already be in flight
  */
-function isRejectionCode(code: unknown): boolean {
-  return typeof code === 'number' && NODE_REJECTION_CODES.has(code);
-}
+const IN_FLIGHT_REJECTION_CODES = new Set([1012, 1013]);
 
 /**
- * Whether the error reports that the node refused a submitted transaction because of the client's input
+ * The code the node refused a submitted transaction with because of the client's input, if that is what the error reports
  *
  * @note the SDK wraps the node's error in a `PolymeshError` (`UnexpectedError`) with the RPC code in `data.rpcCode`. A
  *   raw polkadot-js `RpcError` has it in `code`, and its message starts with `<code>: `, which is read when `code` is
  *   missing. Connectivity and other node failures use different codes and are not matched
  */
-export function isNodeRejection(err: unknown): boolean {
+function getNodeRejectionCode(err: unknown): number | undefined {
+  let code: unknown;
+
   if (isPolymeshError(err)) {
-    return err.code === ErrorCode.UnexpectedError && isRejectionCode(err.data?.rpcCode);
+    code = err.code === ErrorCode.UnexpectedError ? err.data?.rpcCode : undefined;
+  } else if (err instanceof Error) {
+    code = (err as { code?: unknown }).code ?? Number(/^(\d+): /.exec(err.message)?.[1]);
   }
 
-  if (!(err instanceof Error)) {
-    return false;
+  return typeof code === 'number' && NODE_REJECTION_CODES.has(code) ? code : undefined;
+}
+
+/**
+ * Whether the error reports that the node refused a submitted transaction because of the client's input
+ */
+function isNodeRejection(err: unknown): boolean {
+  return getNodeRejectionCode(err) !== undefined;
+}
+
+/**
+ * Whether the node refused a submitted transaction in a way that means it will not be included in a block
+ *
+ * @note false for a refusal that says the same transaction may already be in flight
+ */
+export function isFinalNodeRejection(err: unknown): boolean {
+  const code = getNodeRejectionCode(err);
+
+  return code !== undefined && !IN_FLIGHT_REJECTION_CODES.has(code);
+}
+
+/**
+ * Convert a node refusal into a 422 that keeps the node's message, which says why
+ *
+ * @note the SDK does not give the hash for a refusal, so the client can only be told to check
+ */
+function toNodeRejectionError(err: Error): AppUnprocessableError {
+  if (isFinalNodeRejection(err)) {
+    return new AppUnprocessableError(err.message);
   }
 
-  const { code } = err as { code?: unknown };
-  if (code !== undefined) {
-    return isRejectionCode(code);
-  }
-
-  return isRejectionCode(Number(/^(\d+): /.exec(err.message)?.[1]));
+  return new AppUnprocessableError(
+    `${err.message}. The same transaction may already be in flight, so check whether it was included before submitting it again`
+  );
 }
 
 /**
@@ -336,7 +362,7 @@ function toTimeoutError({ message, data }: PolymeshError): AppUnprocessableError
     `${message.replace(
       SDK_TRACKING_HINT,
       ''
-    )}. Look it up with GET /transactions/${transactionHash}/details before submitting it again. A 404 there means it has not been found in a finalized block yet`,
+    )}. Look it up with GET /transactions/${transactionHash}/details before submitting it again. A 404 there means it has not been found yet, which can also be because the middleware has not indexed it`,
     pickBy(
       {
         transactionHash,

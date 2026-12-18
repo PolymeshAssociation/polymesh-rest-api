@@ -10,6 +10,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { BigNumber } from '@polymeshassociation/polymesh-sdk';
 import { Asset, Instruction } from '@polymeshassociation/polymesh-sdk/types';
 
 import { AssetsService } from '~/assets/assets.service';
@@ -48,6 +49,7 @@ import {
   ApiTransactionFailedResponse,
   ApiTransactionResponse,
 } from '~/common/decorators/';
+import { MiddlewarePaginatedParamsDto } from '~/common/dto/middleware-paginated-params.dto';
 import { PaginatedParamsDto } from '~/common/dto/paginated-params.dto';
 import { TransactionBaseDto } from '~/common/dto/transaction-base-dto';
 import { TransactionOptionsDto } from '~/common/dto/transaction-options.dto';
@@ -636,18 +638,40 @@ export class AssetsController {
     type: 'string',
     example: '3616b82e-8e10-80ae-dc95-2ea28b9db8b3',
   })
-  @ApiOkResponse({
-    description: 'List of operations grouped by the agent Identity who performed them',
-    isArray: true,
-    type: AgentOperationModel,
+  @ApiQuery({
+    name: 'size',
+    description: 'The number of operations to be fetched',
+    type: 'string',
+    required: false,
+    example: '10',
+  })
+  @ApiQuery({
+    name: 'start',
+    description: 'The number of operations to skip, as given in `next` of the previous page',
+    type: 'string',
+    required: false,
+    example: '0',
+  })
+  @ApiArrayResponse(AgentOperationModel, {
+    description: 'List of operations, each with the agent Identity who performed it',
+    paginated: true,
   })
   @Get(':asset/operations')
   public async getOperationHistory(
-    @Param() { asset }: AssetParamsDto
-  ): Promise<AgentOperationModel[]> {
-    const agentOperations = await this.assetsService.getOperationHistory(asset);
+    @Param() { asset }: AssetParamsDto,
+    @Query() { size, start }: MiddlewarePaginatedParamsDto
+  ): Promise<PaginatedResultsModel<AgentOperationModel>> {
+    const { data, count, next } = await this.assetsService.getOperationHistory(
+      asset,
+      size,
+      start ?? new BigNumber(0)
+    );
 
-    return agentOperations.map(agentOperation => new AgentOperationModel(agentOperation));
+    return new PaginatedResultsModel({
+      results: data.map(agentOperation => new AgentOperationModel(agentOperation)),
+      total: count,
+      next,
+    });
   }
 
   @ApiOperation({

@@ -1,11 +1,12 @@
 /* istanbul ignore file */
 
-import { IsHexadecimal, Length } from 'class-validator';
+import { Matches } from 'class-validator';
 
-import { TRANSACTION_HASH_LENGTH } from '~/transactions/transactions.consts';
+import { TRANSACTION_HASH_PATTERN } from '~/transactions/transactions.consts';
 
 export class TransactionHashParamsDto {
-  @IsHexadecimal()
-  @Length(TRANSACTION_HASH_LENGTH)
+  @Matches(TRANSACTION_HASH_PATTERN, {
+    message: 'hash must be 0x followed by 64 hexadecimal digits',
+  })
   readonly hash: string;
 }
