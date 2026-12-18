@@ -2797,9 +2797,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.5":
-  version: 32.0.0-beta.5
-  resolution: "@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.5"
+"@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.7":
+  version: 32.0.0-beta.7
+  resolution: "@polymeshassociation/polymesh-sdk@npm:32.0.0-beta.7"
   dependencies:
     "@apollo/client": "npm:^3.8.1"
     "@polkadot/api": "npm:16.5.2"
@@ -2819,7 +2819,7 @@ __metadata:
     semver: "npm:^7.5.4"
     ts-morph: "npm:^25.0.1"
     ws: "npm:^8.18.3"
-  checksum: 10c0/690b6f5515d537c4116556c4a140e59c8d89b58a7499f7c701eea2c9fed7db261fafa51272d82a5f06f0d39376ee8704cf0f5ea3cd7c74dd6584876d5fa38d97
+  checksum: 10c0/d16f937ce4836f7c24358b03a332690d223fb557620b0150b1cc2231a70b001fcca6e30b768250d8d2f28b52e3964c956d69ec9c8b1cd738d0349a69db255d9c
   languageName: node
   linkType: hard
 
@@ -11393,7 +11393,7 @@ __metadata:
     "@polymeshassociation/fireblocks-signing-manager": "npm:^3.0.0"
     "@polymeshassociation/hashicorp-vault-signing-manager": "npm:^4.1.0"
     "@polymeshassociation/local-signing-manager": "npm:^4.1.1"
-    "@polymeshassociation/polymesh-sdk": "npm:32.0.0-beta.5"
+    "@polymeshassociation/polymesh-sdk": "npm:32.0.0-beta.7"
     "@polymeshassociation/polymesh-types": "npm:^7.9.0"
     "@polymeshassociation/signing-manager-types": "npm:^3.7.1"
     "@semantic-release/changelog": "npm:^6.0.3"
